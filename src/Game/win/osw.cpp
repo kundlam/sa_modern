@@ -36,6 +36,7 @@
 #include "../Control/cheat.h"
 #include "../Core/FileMgr.h"
 #include "../Core/Game.h"
+#include "../Core/MtaSaModernHost.h"
 #include "../Core/GtasamfGame.h"
 #include "../Core/GtasamfUi.h"
 #include "../Core/UserSettings.h"
@@ -4366,6 +4367,7 @@ static void GTASAMF_CDECL GtasamfLog(void *, gtasamf_i32 level,
 // UI) are destroyed, and the stop then deletes the mod manager a second time
 // (the STL's unique_ptr keeps its pointer once destroyed)
 static int EndBeforeLoop(int code) {
+  MtaSaModernHostShutdown();
   gtasamf_embed_stop();
   return code;
 }
@@ -4420,6 +4422,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine,
   if (isAlreadyRunning()) {
     return FALSE;
   }
+
+  MtaSaModernHostInitialize();
 
   // not PC's: gtasamf, the modding framework, is built into the game (no ASI
   // loader): started before the game's own initialisation, stopped at the end
@@ -4785,6 +4789,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine,
   RsEventHandler(rsRWTERMINATE, NULL);
   DestroyWindow((HWND)PSGLOBAL(hWnd));
   RsEventHandler(rsTERMINATE, NULL);
+  MtaSaModernHostShutdown();
   gtasamf_embed_stop();
   free(argv);
   ShowCursor(TRUE);
