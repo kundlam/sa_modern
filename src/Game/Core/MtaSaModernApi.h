@@ -56,7 +56,8 @@ enum MtaSaModernCapability {
     MTA_SAMODERN_CAP_LOCAL_PLAYER    = (uint64_t)1 << 2,
     MTA_SAMODERN_CAP_REMOTE_ENTITIES = (uint64_t)1 << 3,
     MTA_SAMODERN_CAP_STREAMING       = (uint64_t)1 << 4,
-    MTA_SAMODERN_CAP_REMOTE_INPUT    = (uint64_t)1 << 5
+    MTA_SAMODERN_CAP_REMOTE_INPUT    = (uint64_t)1 << 5,
+    MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION = (uint64_t)1 << 6
 };
 
 enum MtaSaModernEntityKind {
