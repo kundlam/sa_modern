@@ -182,6 +182,8 @@ typedef struct MtaSaModernApi {
     MtaSaModernResult (MTA_SAMODERN_CALL *set_remote_input)(
         void* context, MtaSaModernEntityHandle ped,
         const MtaSaModernRemoteInput* input);
+    MtaSaModernResult (MTA_SAMODERN_CALL *set_entity_uses_collision)(
+        void* context, MtaSaModernEntityHandle entity, int32_t enabled);
 } MtaSaModernApi;
 
 /*
