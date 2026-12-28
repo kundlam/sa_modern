@@ -402,6 +402,7 @@ void CGame::ReInitGameObjectVariables() {
 }
 
 void CGame::ShutDownForRestart() {
+  MtaSaModernHostInvalidateLocalPlayer();
   // not PC's: gtasamf's mods' on_game_end (on retail PC a hook here)
   gtasamf_embed_game_end();
   D3DPoolsSetEnabled(0);
