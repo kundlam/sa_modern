@@ -162,17 +162,19 @@ void MtaSaModernHostOnFrameBegin() {
 
   g_frameInfo.struct_size = sizeof(g_frameInfo);
   g_frameInfo.frame_number = CTimer::m_FrameCounter;
-  g_frameInfo.delta_seconds = CTimer::GetTimeStepInSeconds();
+  g_frameInfo.delta_seconds =
+      (CTimer::m_UserPause || CTimer::m_CodePause)
+          ? 0.0
+          : CTimer::GetTimeStepInSeconds();
   g_frameInfo.elapsed_seconds =
       static_cast<double>(CTimer::m_snTimeInMilliseconds) / 1000.0;
 
   if (state == MTA_SAMODERN_STATE_STARTING) {
     g_runtimeState.store(MTA_SAMODERN_STATE_READY,
                          std::memory_order_release);
-    if (!g_engineReadyCallbackSent) {
+    if (!g_engineReadyCallbackSent && g_callbacks.on_engine_ready) {
       g_engineReadyCallbackSent = true;
-      if (g_callbacks.on_engine_ready)
-        g_callbacks.on_engine_ready(g_callbacksUser);
+      g_callbacks.on_engine_ready(g_callbacksUser);
     }
 
     // A callback may synchronously initiate shutdown. Do not resurrect the
