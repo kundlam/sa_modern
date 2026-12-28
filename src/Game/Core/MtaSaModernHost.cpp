@@ -116,6 +116,11 @@ MtaSaModernResult GetLocalPlayer(void *,
   if (!IsMainThread())
     return MTA_SAMODERN_WRONG_THREAD;
 
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
   CPlayerPed *player = RefreshLocalPlayer();
   if (!player) {
     *entityOut = MTA_SAMODERN_INVALID_ENTITY;
@@ -133,6 +138,11 @@ MtaSaModernResult GetEntityState(void *,
     return MTA_SAMODERN_INVALID_ARGUMENT;
   if (!IsMainThread())
     return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
 
   const uint32_t callerSize = stateOut->struct_size;
   constexpr size_t ENTITY_STATE_V1_SIZE =
