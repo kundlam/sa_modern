@@ -17,11 +17,13 @@ Only these capabilities are advertised:
 - **Frame callbacks:** frame number, game delta and elapsed game time, and the frame-begin callback.
 - **Local player (read-only):** obtain an opaque generation-checked handle and read a player snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 - **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
+- **Model streaming:** submit a non-blocking request for a valid DFF model id and query whether it is loaded. Only the priority flag is exposed; the call does not pin a model reference or assign a model to a ped.
 - **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
 
-Remote entity creation and mutation, streaming, and remote-input slots are intentionally null and
-their capability bits are not set. Local-player mutation applies only to the engine-owned single-
-player ped; it does not create an MTA-managed multiplayer ped or replace the game's existing player.
+Remote entity creation/mutation and remote-input slots are intentionally null and their capability
+bits are not set. The streaming capability only queues model requests and queries readiness; it does
+not assign a model or establish a model reference. Local-player mutation applies only to the
+engine-owned single-player ped; it does not create an MTA-managed multiplayer ped.
 
 ## Lifecycle and threading
 
@@ -57,6 +59,10 @@ The transform setter validates every coordinate, maps position through the ped's
 ## Local-player mutation semantics
 
 The transform setter validates every coordinate, maps position through the ped's Teleport method, and maps the Z rotation component to current/desired heading. The native ped remains upright: non-zero pitch/roll are explicitly rejected rather than ignored. Velocity maps to CPhysical::SetMoveSpeed; health and armour map to CPed::SetHealth/SetArmour; visibility maps to CEntity::SetIsVisible; collision maps to CEntity::SetUsesCollision. Every operation returns NOT_READY, WRONG_THREAD, INVALID_HANDLE, INVALID_ARGUMENT or UNSUPPORTED rather than pretending it succeeded.
+
+## Model streaming
+
+Model requests are non-blocking and run on the game thread. The host checks that the game is READY/RUNNING, streaming has initialized, the id is within the DFF model-info range, a model-info object exists and the model has a CD-image entry before forwarding the request. Only the portable priority flag is exposed; it maps to sa_modern's STRFLAG_PRIORITY_LOAD. No DONTDELETE or MISSION_REQUIRED flags are set, because the current bridge has no model-reference acquire/release pair. The call only schedules an asset request; the consumer must poll is_model_loaded and must not assign the model until it has loaded and a proper reference/ownership mechanism exists.
 
 ## Build integration and limits
 
