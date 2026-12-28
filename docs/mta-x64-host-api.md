@@ -18,6 +18,7 @@ Only these capabilities are advertised:
 - **Local player (read-only):** obtain an opaque generation-checked handle and read a player snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 - **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
 - **Model streaming:** submit a non-blocking request for a valid DFF model id and query whether it is loaded. Only the priority flag is exposed; the call does not pin a model reference or assign a model to a ped.
+- **Model streaming:** submit a non-blocking request for a valid DFF model id and query whether it is loaded. Only the priority flag is exposed; the call does not pin a model reference or assign a model to a ped.
 - **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
 
 Remote entity creation/mutation and remote-input slots are intentionally null and their capability
@@ -63,6 +64,10 @@ The transform setter validates every coordinate, maps position through the ped's
 ## Model streaming
 
 Model requests are non-blocking and run on the game thread. The host checks that the game is READY/RUNNING, streaming has initialized, the id is within the DFF model-info range, a model-info object exists and the model has a CD-image entry before forwarding the request. Only the portable priority flag is exposed; it maps to sa_modern's STRFLAG_PRIORITY_LOAD. No DONTDELETE or MISSION_REQUIRED flags are set, because the current bridge has no model-reference acquire/release pair. The call only schedules an asset request; the consumer must poll is_model_loaded and must not assign the model until it has loaded and a proper reference/ownership mechanism exists.
+
+## Model streaming
+
+Model requests are non-blocking and run on the game thread. The host checks that the game is READY/RUNNING, streaming has initialized, the id is within the DFF model-info range, a model-info object exists and the model has a CD-image entry before forwarding the request. Only the portable priority flag is exposed; it maps to sa_modern's STRFLAG_PRIORITY_LOAD. No DONTDELETE or MISSION_REQUIRED flags are set because this bridge does not yet expose a balanced model-reference acquire/release pair. The call only schedules an asset request; the consumer polls is_model_loaded and must not assign the model until it has loaded and a proper reference/ownership mechanism exists.
 
 ## Build integration and limits
 
