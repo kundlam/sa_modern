@@ -4,6 +4,8 @@
 
 #include "Timer.h"
 #include "World.h"
+#include "../ModelInfo/ModelInfo.h"
+#include "../Renderer/Streaming.h"
 #include "../Peds/PlayerPed.h"
 
 #include <algorithm>
@@ -302,6 +304,61 @@ MtaSaModernResult SetEntityUsesCollision(
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult RequestModel(
+    void *, uint32_t modelId, uint32_t flags) {
+  constexpr uint32_t allowedFlags =
+      MTA_SAMODERN_MODEL_REQUEST_PRIORITY;
+  if (flags & ~allowedFlags)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (modelId >= NUM_MODEL_INFOS)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+  if (!CStreaming::IsInitialised())
+    return MTA_SAMODERN_NOT_READY;
+
+  if (!CModelInfo::GetModelInfo(static_cast<int32>(modelId)))
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!CStreaming::IsObjectInCdImage(static_cast<int32>(modelId)))
+    return MTA_SAMODERN_UNSUPPORTED;
+
+  const int32 engineFlags =
+      (flags & MTA_SAMODERN_MODEL_REQUEST_PRIORITY)
+          ? STRFLAG_PRIORITY_LOAD
+          : 0;
+  CStreaming::RequestModel(static_cast<int32>(modelId), engineFlags);
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult IsModelLoaded(
+    void *, uint32_t modelId, int32_t *loadedOut) {
+  if (!loadedOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  *loadedOut = 0;
+  if (modelId >= NUM_MODEL_INFOS)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+  if (!CStreaming::IsInitialised())
+    return MTA_SAMODERN_NOT_READY;
+  if (!CModelInfo::GetModelInfo(static_cast<int32>(modelId)))
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  *loadedOut =
+      CStreaming::HasModelLoaded(static_cast<int32>(modelId)) ? 1 : 0;
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
   if (!frameOut)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -344,7 +401,8 @@ const MtaSaModernApi g_api = {
     MTA_SAMODERN_ABI_VERSION,
     MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS |
         MTA_SAMODERN_CAP_LOCAL_PLAYER |
-        MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION,
+        MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION |
+        MTA_SAMODERN_CAP_STREAMING,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -358,8 +416,8 @@ const MtaSaModernApi g_api = {
     &SetEntityVelocity,
     &SetEntityHealth,
     &SetEntityVisible,
-    nullptr,
-    nullptr,
+    &RequestModel,
+    &IsModelLoaded,
     nullptr,
     &SetEntityUsesCollision,
 };
