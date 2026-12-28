@@ -7,6 +7,7 @@
 #include "../Peds/PlayerPed.h"
 
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -50,6 +51,28 @@ bool IsLocalPlayerHandle(MtaSaModernEntityHandle handle) {
   return static_cast<uint32_t>(handle & 0xffffffffu) ==
              LOCAL_PLAYER_HANDLE_ID &&
          static_cast<uint32_t>(handle >> 32) == g_localPlayerGeneration;
+}
+
+MtaSaModernResult ResolveLocalPlayerHandle(
+    MtaSaModernEntityHandle handle, CPlayerPed **playerOut) {
+  if (!playerOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  CPlayerPed *player = RefreshLocalPlayer();
+  if (!player)
+    return MTA_SAMODERN_NOT_READY;
+  if (!IsLocalPlayerHandle(handle))
+    return MTA_SAMODERN_INVALID_HANDLE;
+
+  *playerOut = player;
+  return MTA_SAMODERN_OK;
 }
 
 constexpr size_t CALLBACKS_V1_MIN_SIZE =
@@ -180,6 +203,105 @@ MtaSaModernResult GetEntityState(void *,
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult SetEntityTransform(
+    void *, MtaSaModernEntityHandle entity,
+    const MtaSaModernTransform *transform) {
+  if (!transform)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!std::isfinite(transform->position.x) ||
+      !std::isfinite(transform->position.y) ||
+      !std::isfinite(transform->position.z) ||
+      !std::isfinite(transform->rotation.x) ||
+      !std::isfinite(transform->rotation.y) ||
+      !std::isfinite(transform->rotation.z))
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  // sa_modern's native player ped is upright; this first ABI operation maps
+  // the MTA heading and position, not arbitrary pitch/roll skeletal poses.
+  if (std::fabs(transform->rotation.x) > 0.0001f ||
+      std::fabs(transform->rotation.y) > 0.0001f)
+    return MTA_SAMODERN_UNSUPPORTED;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(entity, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  player->Teleport(
+      CVector(transform->position.x, transform->position.y,
+              transform->position.z),
+      true);
+  player->SetCurrentHeading(transform->rotation.z);
+  player->SetDesiredHeading(transform->rotation.z);
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult SetEntityVelocity(
+    void *, MtaSaModernEntityHandle entity,
+    const MtaSaModernVec3 *velocity) {
+  if (!velocity)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!std::isfinite(velocity->x) || !std::isfinite(velocity->y) ||
+      !std::isfinite(velocity->z))
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(entity, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  player->SetMoveSpeed(CVector(velocity->x, velocity->y, velocity->z));
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult SetEntityHealth(
+    void *, MtaSaModernEntityHandle entity, float health, float armour) {
+  if (!std::isfinite(health) || !std::isfinite(armour))
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(entity, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  player->SetHealth(health);
+  player->SetArmour(armour);
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult SetEntityVisible(
+    void *, MtaSaModernEntityHandle entity, int32_t visible) {
+  if (visible != 0 && visible != 1)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(entity, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  player->SetIsVisible(visible != 0);
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult SetEntityUsesCollision(
+    void *, MtaSaModernEntityHandle entity, int32_t enabled) {
+  if (enabled != 0 && enabled != 1)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(entity, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  player->SetUsesCollision(enabled != 0);
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
   if (!frameOut)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -221,7 +343,8 @@ const MtaSaModernApi g_api = {
     static_cast<uint32_t>(sizeof(MtaSaModernApi)),
     MTA_SAMODERN_ABI_VERSION,
     MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS |
-        MTA_SAMODERN_CAP_LOCAL_PLAYER,
+        MTA_SAMODERN_CAP_LOCAL_PLAYER |
+        MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -231,13 +354,14 @@ const MtaSaModernApi g_api = {
     nullptr,
     nullptr,
     &GetEntityState,
+    &SetEntityTransform,
+    &SetEntityVelocity,
+    &SetEntityHealth,
+    &SetEntityVisible,
     nullptr,
     nullptr,
     nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
+    &SetEntityUsesCollision,
 };
 
 } // namespace
