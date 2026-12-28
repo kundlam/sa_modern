@@ -3,6 +3,7 @@
 #include "MtaSaModernHost.h"
 
 #include "Timer.h"
+#include "../Peds/PlayerPed.h"
 
 #include <algorithm>
 #include <atomic>
@@ -19,6 +20,36 @@ void *g_callbacksUser = nullptr;
 MtaSaModernFrameInfo g_frameInfo{};
 bool g_engineReadyCallbackSent = false;
 bool g_engineShutdownCallbackSent = false;
+CPlayerPed *g_cachedLocalPlayer = nullptr;
+uint32_t g_localPlayerGeneration = 0;
+
+constexpr uint32_t LOCAL_PLAYER_HANDLE_ID = 1;
+
+void AdvanceLocalPlayerGeneration() {
+  ++g_localPlayerGeneration;
+  if (g_localPlayerGeneration == 0)
+    ++g_localPlayerGeneration;
+}
+
+CPlayerPed *RefreshLocalPlayer() {
+  CPlayerPed *current = FindPlayerPed();
+  if (current != g_cachedLocalPlayer) {
+    g_cachedLocalPlayer = current;
+    AdvanceLocalPlayerGeneration();
+  }
+  return current;
+}
+
+MtaSaModernEntityHandle MakeLocalPlayerHandle() {
+  return (static_cast<uint64_t>(g_localPlayerGeneration) << 32) |
+         LOCAL_PLAYER_HANDLE_ID;
+}
+
+bool IsLocalPlayerHandle(MtaSaModernEntityHandle handle) {
+  return static_cast<uint32_t>(handle & 0xffffffffu) ==
+             LOCAL_PLAYER_HANDLE_ID &&
+         static_cast<uint32_t>(handle >> 32) == g_localPlayerGeneration;
+}
 
 constexpr size_t CALLBACKS_V1_MIN_SIZE =
     offsetof(MtaSaModernCallbacks, on_engine_ready);
@@ -77,6 +108,67 @@ MtaSaModernResult SetCallbacks(void *, const MtaSaModernCallbacks *callbacks,
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult GetLocalPlayer(void *,
+                                      MtaSaModernEntityHandle *entityOut) {
+  if (!entityOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  CPlayerPed *player = RefreshLocalPlayer();
+  if (!player) {
+    *entityOut = MTA_SAMODERN_INVALID_ENTITY;
+    return MTA_SAMODERN_NOT_READY;
+  }
+
+  *entityOut = MakeLocalPlayerHandle();
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult GetEntityState(void *,
+                                 MtaSaModernEntityHandle entity,
+                                 MtaSaModernEntityState *stateOut) {
+  if (!stateOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t callerSize = stateOut->struct_size;
+  constexpr size_t ENTITY_STATE_V1_SIZE =
+      offsetof(MtaSaModernEntityState, armour) + sizeof(float);
+  if (callerSize < ENTITY_STATE_V1_SIZE)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = RefreshLocalPlayer();
+  if (!player)
+    return MTA_SAMODERN_NOT_READY;
+  if (!IsLocalPlayerHandle(entity))
+    return MTA_SAMODERN_INVALID_HANDLE;
+
+  const CVector &position = player->GetPosition();
+  const CVector &velocity = player->GetMoveSpeed();
+
+  MtaSaModernEntityState snapshot{};
+  snapshot.struct_size = static_cast<uint32_t>(sizeof(snapshot));
+  snapshot.kind = MTA_SAMODERN_ENTITY_PED;
+  snapshot.model_id = player->GetModelIndex();
+  snapshot.transform.position.x = position.x;
+  snapshot.transform.position.y = position.y;
+  snapshot.transform.position.z = position.z;
+  snapshot.transform.rotation.x = 0.0f;
+  snapshot.transform.rotation.y = 0.0f;
+  snapshot.transform.rotation.z = player->GetHeading();
+  snapshot.velocity.x = velocity.x;
+  snapshot.velocity.y = velocity.y;
+  snapshot.velocity.z = velocity.z;
+  snapshot.health = player->GetHealth();
+  snapshot.armour = player->GetArmour();
+
+  const size_t bytes = std::min<size_t>(callerSize, sizeof(snapshot));
+  std::memcpy(stateOut, &snapshot, bytes);
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
   if (!frameOut)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -117,16 +209,17 @@ MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
 const MtaSaModernApi g_api = {
     static_cast<uint32_t>(sizeof(MtaSaModernApi)),
     MTA_SAMODERN_ABI_VERSION,
-    MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS,
+    MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS |
+        MTA_SAMODERN_CAP_LOCAL_PLAYER,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
     &GetFrameInfo,
     &SetWorldPaused,
+    &GetLocalPlayer,
     nullptr,
     nullptr,
-    nullptr,
-    nullptr,
+    &GetEntityState,
     nullptr,
     nullptr,
     nullptr,
@@ -144,8 +237,11 @@ void MtaSaModernHostInitialize() {
   g_callbacksUser = nullptr;
   g_frameInfo = {};
   g_frameInfo.struct_size = static_cast<uint32_t>(sizeof(g_frameInfo));
+  RefreshLocalPlayer();
   g_engineReadyCallbackSent = false;
   g_engineShutdownCallbackSent = false;
+  g_cachedLocalPlayer = nullptr;
+  g_localPlayerGeneration = 0;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
                        std::memory_order_release);
 }
@@ -204,6 +300,7 @@ void MtaSaModernHostOnEngineShutdown() {
       state == MTA_SAMODERN_STATE_STOPPED)
     return;
 
+  MtaSaModernHostInvalidateLocalPlayer();
   g_runtimeState.store(MTA_SAMODERN_STATE_STOPPING,
                        std::memory_order_release);
   if (!g_engineShutdownCallbackSent &&
@@ -213,6 +310,14 @@ void MtaSaModernHostOnEngineShutdown() {
     if (g_callbacks.on_engine_shutdown)
       g_callbacks.on_engine_shutdown(g_callbacksUser);
   }
+}
+
+void MtaSaModernHostInvalidateLocalPlayer() {
+  if (!IsMainThread())
+    return;
+
+  g_cachedLocalPlayer = nullptr;
+  AdvanceLocalPlayerGeneration();
 }
 
 void MtaSaModernHostShutdown() {
