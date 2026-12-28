@@ -17,6 +17,7 @@ Only these capabilities are advertised:
 - **Frame callbacks:** frame number, game delta and elapsed game time, and the frame-begin callback.
 - **Local player (read-only):** obtain an opaque generation-checked handle and read a player snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 - **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
+- **Local player mutation:** set world position and heading, velocity, health/armour, visibility and collision state. The handle is validated on the game thread before every write. Ped pitch/roll are not supported by this first transform setter and return UNSUPPORTED.
 
 Remote entity creation and mutation, streaming, and remote-input slots are intentionally null and
 their capability bits are not set. Local-player mutation applies only to the engine-owned single-
@@ -48,6 +49,10 @@ The frame number comes from `CTimer::m_FrameCounter`. `delta_seconds` uses the g
 is zero while the user or code pause is active. `elapsed_seconds` is the game's clipped millisecond
 clock converted to seconds. `set_world_paused` changes `CTimer::m_UserPause` on the game thread;
 this is the same user-pause flag used by the game timer.
+
+## Local-player mutation semantics
+
+The transform setter validates every coordinate, maps position through the ped's Teleport method, and maps the Z rotation component to current/desired heading. The native ped remains upright: non-zero pitch/roll are explicitly rejected rather than ignored. Velocity maps to CPhysical::SetMoveSpeed; health and armour map to CPed::SetHealth/SetArmour; visibility maps to CEntity::SetIsVisible; collision maps to CEntity::SetUsesCollision. Every operation returns NOT_READY, WRONG_THREAD, INVALID_HANDLE, INVALID_ARGUMENT or UNSUPPORTED rather than pretending it succeeded.
 
 ## Local-player mutation semantics
 
