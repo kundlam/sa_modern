@@ -15,6 +15,7 @@ Only these capabilities are advertised:
 
 - **Lifecycle:** runtime state, callback registration, and world pause.
 - **Frame callbacks:** frame number, game delta and elapsed game time, and the frame-begin callback.
+- **Local player (read-only):** obtain an opaque generation-checked handle and read a player snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 
 Entity creation, local-player access, streaming, and remote input slots are intentionally null and
 their capability bits are not set. The host must never report success for those operations until
@@ -32,13 +33,15 @@ they have real implementations.
 4. `CGame::Shutdown` sends `on_engine_shutdown` before engine-owned world objects are destroyed.
    The WinMain early-return cleanup and normal exit both set the host state to `STOPPED`.
 
-All operations that touch the game (`set_callbacks`, `get_frame_info`, `set_world_paused`) are
+All operations that touch the game (`set_callbacks`, `get_frame_info`, `set_world_paused`, `get_local_player`, `get_entity_state`) are
 restricted to the captured game thread. `get_runtime_state` is an atomic state read and may be
 called from another thread. Callbacks run synchronously on the game thread; the host does not hold a
 lock while invoking them. A consumer that attaches after the first frame still receives
 `on_engine_ready` once when it registers the callback.
 
 ## Time and pause
+
+The local player's handle contains a generation and a stable local-player identifier; it is invalidated when the player object changes, on game restart and before engine shutdown. The host returns a `NOT_READY` result when no local player exists, and stale handles are rejected. The snapshot uses the engine's `FindPlayerCoors`, `FindPlayerSpeed` and current player focus heading, so a player in a vehicle receives the vehicle's world position and speed. It exposes no engine pointer.
 
 The frame number comes from `CTimer::m_FrameCounter`. `delta_seconds` uses the game time step and
 is zero while the user or code pause is active. `elapsed_seconds` is the game's clipped millisecond
