@@ -5,4 +5,5 @@
 void MtaSaModernHostInitialize();
 void MtaSaModernHostOnFrameBegin();
 void MtaSaModernHostOnEngineShutdown();
+void MtaSaModernHostInvalidateLocalPlayer();
 void MtaSaModernHostShutdown();
