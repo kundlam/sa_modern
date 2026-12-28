@@ -582,6 +582,9 @@
     <ClCompile Include="..\..\src\Game\Core\Game.cpp">
       <Filter>src\Game\Core</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\src\Game\Core\MtaSaModernHost.cpp">
+      <Filter>src\Game\Core</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\src\Game\Core\General.cpp">
       <Filter>src\Game\Core</Filter>
     </ClCompile>
@@ -1808,6 +1811,12 @@
       <Filter>src\Game\Core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\Game\Core\Game.h">
+      <Filter>src\Game\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Game\Core\MtaSaModernApi.h">
+      <Filter>src\Game\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\src\Game\Core\MtaSaModernHost.h">
       <Filter>src\Game\Core</Filter>
     </ClInclude>
     <ClInclude Include="..\..\src\Game\Core\General.h">
