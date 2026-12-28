@@ -478,8 +478,11 @@ void MtaSaModernHostShutdown() {
 extern "C" MTA_SAMODERN_EXPORT const MtaSaModernApi *MTA_SAMODERN_CALL
 MTA_SaModern_GetApi(uint32_t requestedAbiVersion,
                     uint32_t callerStructSize) {
+  const uint32_t minimumCallerSize = static_cast<uint32_t>(
+      offsetof(MtaSaModernApi, set_world_paused) +
+      sizeof(((MtaSaModernApi *)nullptr)->set_world_paused));
   if (requestedAbiVersion != MTA_SAMODERN_ABI_VERSION ||
-      callerStructSize < sizeof(MtaSaModernApi))
+      callerStructSize < minimumCallerSize)
     return nullptr;
 
   return &g_api;
