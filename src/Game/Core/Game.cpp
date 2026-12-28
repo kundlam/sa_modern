@@ -1,4 +1,5 @@
 #include "Game.h"
+#include "MtaSaModernHost.h"
 #include "../Animation/CutsceneMgr.h"
 #include "../Audio/AudioEngine.h"
 #include "../Audio/audiozones.h"
@@ -545,6 +546,7 @@ void CGame::Process() {
   // first of a game is their on_game_start. On retail PC a hook on
   // CGame::Process
   gtasamf_embed_frame();
+  MtaSaModernHostOnFrameBegin();
 
   CPad::UpdatePads();
 
@@ -852,6 +854,7 @@ bool CGame::CanSeeWaterFromCurrArea() {
 }
 
 bool CGame::Shutdown() {
+  MtaSaModernHostOnEngineShutdown();
   // not PC's: gtasamf's mods' on_game_end (on retail PC a hook here)
   gtasamf_embed_game_end();
   g_breakMan.Exit();
