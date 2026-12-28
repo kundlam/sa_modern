@@ -17,9 +17,9 @@ Only these capabilities are advertised:
 - **Frame callbacks:** frame number, game delta and elapsed game time, and the frame-begin callback.
 - **Local player (read-only):** obtain an opaque generation-checked handle and read a player snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 
-Entity creation, local-player access, streaming, and remote input slots are intentionally null and
-their capability bits are not set. The host must never report success for those operations until
-they have real implementations.
+Remote entity creation and mutation, streaming, and remote-input slots are intentionally null and
+their capability bits are not set. The local-player capability is read-only: it does not yet create
+an MTA-managed multiplayer ped or replace the game's existing player.
 
 ## Lifecycle and threading
 
@@ -41,7 +41,7 @@ lock while invoking them. A consumer that attaches after the first frame still r
 
 ## Time and pause
 
-The local player's handle contains a generation and a stable local-player identifier; it is invalidated when the player object changes, on game restart and before engine shutdown. The host returns a `NOT_READY` result when no local player exists, and stale handles are rejected. The snapshot uses the engine's `FindPlayerCoors`, `FindPlayerSpeed` and current player focus heading, so a player in a vehicle receives the vehicle's world position and speed. It exposes no engine pointer.
+The local player's handle contains a generation and a stable local-player identifier; it is invalidated when the player object changes, from the player-ped destructor, on game restart and before engine shutdown. The host returns a `NOT_READY` result when no local player exists, and stale handles are rejected. The snapshot uses the engine's `FindPlayerCoors`, `FindPlayerSpeed` and current player focus heading, so a player in a vehicle receives the vehicle's world position and speed. It exposes no engine pointer.
 
 The frame number comes from `CTimer::m_FrameCounter`. `delta_seconds` uses the game time step and
 is zero while the user or code pause is active. `elapsed_seconds` is the game's clipped millisecond
