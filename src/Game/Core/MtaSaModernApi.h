@@ -2,8 +2,9 @@
  * MTA ↔ sa_modern host ABI
  *
  * Versioned C ABI shared by the x64 MTA client and sa_modern host. ABI v1
- * currently advertises lifecycle and frame callbacks; entity, streaming and
- * remote-input entries remain unavailable until the host implements them.
+ * advertises lifecycle, frame callbacks and read-only local-player snapshots.
+ * Remote entity mutation, streaming and remote-input entries remain unavailable
+ * until the host implements them.
  *
  * C ABI only: fixed-width scalars, caller-owned structs and opaque handles.
  * Never pass sa_modern C++ objects, RenderWare types, std:: types, or engine
