@@ -3,6 +3,7 @@
 #include "MtaSaModernHost.h"
 
 #include "Timer.h"
+#include "World.h"
 #include "../Peds/PlayerPed.h"
 
 #include <algorithm>
@@ -145,8 +146,8 @@ MtaSaModernResult GetEntityState(void *,
   if (!IsLocalPlayerHandle(entity))
     return MTA_SAMODERN_INVALID_HANDLE;
 
-  const CVector &position = player->GetPosition();
-  const CVector &velocity = player->GetMoveSpeed();
+  const CVector position = FindPlayerCoors();
+  const CVector &velocity = FindPlayerSpeed();
 
   MtaSaModernEntityState snapshot{};
   snapshot.struct_size = static_cast<uint32_t>(sizeof(snapshot));
@@ -157,7 +158,7 @@ MtaSaModernResult GetEntityState(void *,
   snapshot.transform.position.z = position.z;
   snapshot.transform.rotation.x = 0.0f;
   snapshot.transform.rotation.y = 0.0f;
-  snapshot.transform.rotation.z = player->GetHeading();
+  snapshot.transform.rotation.z = FindPlayerHeading(CWorld::PlayerInFocus);
   snapshot.velocity.x = velocity.x;
   snapshot.velocity.y = velocity.y;
   snapshot.velocity.z = velocity.z;
