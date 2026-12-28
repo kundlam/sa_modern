@@ -1,9 +1,9 @@
 /*
  * MTA ↔ sa_modern host ABI
  *
- * Draft ABI contract for the x64 port. The host implementation is not present
- * yet; consumers must not load this API until the sa_modern executable exports
- * MTA_SaModern_GetApi and returns a compatible table.
+ * Versioned C ABI shared by the x64 MTA client and sa_modern host. ABI v1
+ * currently advertises lifecycle and frame callbacks; entity, streaming and
+ * remote-input entries remain unavailable until the host implements them.
  *
  * C ABI only: fixed-width scalars, caller-owned structs and opaque handles.
  * Never pass sa_modern C++ objects, RenderWare types, std:: types, or engine
