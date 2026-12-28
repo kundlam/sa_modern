@@ -321,6 +321,14 @@ void MtaSaModernHostInvalidateLocalPlayer() {
   AdvanceLocalPlayerGeneration();
 }
 
+void MtaSaModernHostOnPlayerPedDestroyed(const CPlayerPed *player) {
+  if (!IsMainThread() || player != g_cachedLocalPlayer)
+    return;
+
+  g_cachedLocalPlayer = nullptr;
+  AdvanceLocalPlayerGeneration();
+}
+
 void MtaSaModernHostShutdown() {
   if (!IsMainThread())
     return;
