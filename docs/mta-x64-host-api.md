@@ -1,0 +1,59 @@
+# MTA x64 host API
+
+The MTA bridge is exposed from the sa_modern executable through the versioned C ABI in
+`MtaSaModernApi.h`. The current implementation is deliberately limited to capabilities that have
+real host functions. It is not an MTA game adapter and it does not make the game multiplayer yet.
+
+## ABI v1 implementation
+
+The executable exports `MTA_SaModern_GetApi(requested_abi_version, caller_struct_size)`. It returns
+a stable, process-lifetime API table for ABI v1, or null when the requested version or caller size
+is incompatible. The MTA module resolves it from the current process executable with
+`GetProcAddress(GetModuleHandle(nullptr), "MTA_SaModern_GetApi")`.
+
+Only these capabilities are advertised:
+
+- **Lifecycle:** runtime state, callback registration, and world pause.
+- **Frame callbacks:** frame number, game delta and elapsed game time, and the frame-begin callback.
+
+Entity creation, local-player access, streaming, and remote input slots are intentionally null and
+their capability bits are not set. The host must never report success for those operations until
+they have real implementations.
+
+## Lifecycle and threading
+
+1. `WinMain` captures the game thread and sets the runtime state to `STARTING` after the
+   duplicate-instance check and before game initialization.
+2. The first `CGame::Process` call is the ready boundary. It follows `InitialiseGame()`, so the
+   world is available before `on_engine_ready` is delivered. The runtime becomes `READY`, then
+   `RUNNING`.
+3. Every `CGame::Process` call updates the frame snapshot and invokes `on_frame_begin` on the
+   game thread, before `CPad::UpdatePads()`.
+4. `CGame::Shutdown` sends `on_engine_shutdown` before engine-owned world objects are destroyed.
+   The WinMain early-return cleanup and normal exit both set the host state to `STOPPED`.
+
+All operations that touch the game (`set_callbacks`, `get_frame_info`, `set_world_paused`) are
+restricted to the captured game thread. `get_runtime_state` is an atomic state read and may be
+called from another thread. Callbacks run synchronously on the game thread; the host does not hold a
+lock while invoking them. A consumer that attaches after the first frame still receives
+`on_engine_ready` once when it registers the callback.
+
+## Time and pause
+
+The frame number comes from `CTimer::m_FrameCounter`. `delta_seconds` uses the game time step and
+is zero while the user or code pause is active. `elapsed_seconds` is the game's clipped millisecond
+clock converted to seconds. `set_world_paused` changes `CTimer::m_UserPause` on the game thread;
+this is the same user-pause flag used by the game timer.
+
+## Build integration and limits
+
+The source is in `src/Game/Core/MtaSaModernHost.cpp`. The Linux/macOS CMake build includes new
+`src/` C++ files automatically. The Windows build lists the source and headers in
+`ide/vs2025/gtasa.vcxproj` and its filters, so `tools/windows.py --arch x64` compiles the export
+into the 64-bit executable.
+
+This host-side milestone does not yet embed MTA Core, implement the 137-method MTA `CGame`
+interface, spawn the MTA local player, create remote entities, or connect networking and resource
+synchronization. The `on_before_render` callback is not invoked until a safe renderer seam is
+selected for D3D9, OpenGL and Vulkan. A successful host build is necessary but does not mean there
+is a playable MTA client.
