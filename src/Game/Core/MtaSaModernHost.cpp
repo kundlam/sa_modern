@@ -59,7 +59,7 @@ MtaSaModernResult SetCallbacks(void *, const MtaSaModernCallbacks *callbacks,
     std::memcpy(&next, callbacks, bytes);
   }
 
-  next.struct_size = sizeof(MtaSaModernCallbacks);
+  next.struct_size = static_cast<uint32_t>(sizeof(MtaSaModernCallbacks));
   g_callbacks = next;
   g_callbacksUser = callbacks ? user : nullptr;
 
@@ -115,7 +115,7 @@ MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
 }
 
 const MtaSaModernApi g_api = {
-    sizeof(MtaSaModernApi),
+    static_cast<uint32_t>(sizeof(MtaSaModernApi)),
     MTA_SAMODERN_ABI_VERSION,
     MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS,
     nullptr,
@@ -143,7 +143,7 @@ void MtaSaModernHostInitialize() {
   g_callbacks = {};
   g_callbacksUser = nullptr;
   g_frameInfo = {};
-  g_frameInfo.struct_size = sizeof(g_frameInfo);
+  g_frameInfo.struct_size = static_cast<uint32_t>(sizeof(g_frameInfo));
   g_engineReadyCallbackSent = false;
   g_engineShutdownCallbackSent = false;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
