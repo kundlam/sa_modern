@@ -17,6 +17,10 @@ the original's bytes: every build has the fixes and the ports' changes (there's 
 more), and nothing of the matching build (`asm/`, `link/`, the 2002 toolchain's build, the matching gates) is kept.
 **Matching work goes to gtasa-windows-matching**, not here ([Contributing](#contributing)).
 
+## MTA x64 integration probe
+
+An optional in-process x64 MTA game-module bootstrap is documented in [docs/MTA_X64_MODULE_BOOTSTRAP.md](docs/MTA_X64_MODULE_BOOTSTRAP.md). It is disabled unless `MTA_SAMODERN_MODULE` points to a compatible `game_sa_modern.dll`; standalone gameplay and the existing renderer are unchanged when it is unset.
+
 ## Getting started
 
 ```sh
