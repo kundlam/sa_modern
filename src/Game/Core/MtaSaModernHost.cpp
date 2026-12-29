@@ -3,6 +3,9 @@
 #include "MtaSaModernHost.h"
 #include "controllerconfig.h"
 
+#include "../Animation/CutsceneMgr.h"
+#include "../FrontEnd/Frontend.h"
+
 #include "Timer.h"
 #include "Pad.h"
 #include "World.h"
@@ -888,6 +891,43 @@ MtaSaModernResult GetControllerKey(
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult GetGameState(void *, uint32_t *flagsOut) {
+  if (!flagsOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  *flagsOut = 0;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t runtimeState = g_runtimeState.load(std::memory_order_acquire);
+  if (runtimeState != MTA_SAMODERN_STATE_READY &&
+      runtimeState != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  uint32_t flags = 0;
+  const bool frontend = FrontEndMenuManager.m_MainMenu != 0;
+  const bool menuOpen = FrontEndMenuManager.m_bMenuActive != 0;
+  const bool cutscene = CCutsceneMgr::IsCutsceneProcessing();
+  const bool paused = CTimer::m_UserPause || CTimer::m_CodePause;
+  CPlayerPed *player = RefreshLocalPlayer();
+
+  if (frontend)
+    flags |= MTA_SAMODERN_GAME_STATE_FRONTEND;
+  if (frontend || menuOpen)
+    flags |= MTA_SAMODERN_GAME_STATE_MENU_OPEN;
+  if (player)
+    flags |= MTA_SAMODERN_GAME_STATE_LOCAL_PLAYER;
+  if (cutscene)
+    flags |= MTA_SAMODERN_GAME_STATE_CUTSCENE;
+  if (paused)
+    flags |= MTA_SAMODERN_GAME_STATE_PAUSED;
+
+  if (player && !frontend && !menuOpen && !cutscene && !paused)
+    flags |= MTA_SAMODERN_GAME_STATE_GAMEPLAY_ACTIVE;
+
+  *flagsOut = flags;
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
   if (paused != 0 && paused != 1)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -915,7 +955,8 @@ const MtaSaModernApi g_api = {
         MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT |
         MTA_SAMODERN_CAP_LOCAL_PAD_INPUT |
         MTA_SAMODERN_CAP_PAD_UPDATE_CALLBACK |
-        MTA_SAMODERN_CAP_CONTROLLER_CONFIG,
+        MTA_SAMODERN_CAP_CONTROLLER_CONFIG |
+        MTA_SAMODERN_CAP_GAME_STATE,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -941,6 +982,7 @@ const MtaSaModernApi g_api = {
     &SetLocalPadPreviousState,
     &SetLocalPadHornState,
     &GetControllerKey,
+    &GetGameState,
 };
 
 } // namespace
