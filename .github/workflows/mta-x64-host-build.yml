@@ -63,6 +63,18 @@ jobs:
       - name: Build sa_modern x64 executable
         run: python tools/windows.py --arch x64
 
+      - name: Upload Windows build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sa-modern-windows-x64-diagnostics
+          path: |
+            build/windows-x64/report.tsv
+            build/windows-x64/compile-errors.log
+            build/windows-x64/link.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Verify x64 executable and MTA host export
         shell: pwsh
         run: |
