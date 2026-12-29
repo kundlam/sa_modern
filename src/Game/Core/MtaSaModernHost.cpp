@@ -6,6 +6,7 @@
 #include "World.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../Renderer/Streaming.h"
+#include "../RwStuff/TxdStore.h"
 #include "../Peds/PlayerPed.h"
 
 #include <algorithm>
@@ -415,6 +416,12 @@ MtaSaModernResult AcquireModelReference(
     return MTA_SAMODERN_INVALID_ARGUMENT;
   if (!CStreaming::IsObjectInCdImage(static_cast<int32>(modelId)))
     return MTA_SAMODERN_UNSUPPORTED;
+
+  const int32 txdIndex = modelInfo->GetTexDictionary();
+  if (txdIndex < 0 || txdIndex >= TXDSTORE_SIZE ||
+      !CTxdStore::IsValidSlot(txdIndex))
+    return MTA_SAMODERN_UNSUPPORTED;
+
   if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max())
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
