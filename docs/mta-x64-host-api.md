@@ -8,7 +8,9 @@ The ABI is intentionally narrower than a game adapter. It does not expose C++ en
 
 - **Lifecycle:** runtime state, callback registration, engine-ready/shutdown notification, frame-begin callback and main-thread world pause.
 - **Frame callbacks:** frame number, game delta and elapsed game time.
-- **Local player (read-only):** a generation-checked opaque 64-bit handle and a snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
+- **Local player (read-only):** a generation-checked opaque 64-bit handle and a snapshot containing world position, heading, velocity, health, armour, and stable flags for in-vehicle, aiming-gun, and dead state. Position and velocity follow the current vehicle when the player is driving or riding.
+- **Local pad input:** read/write the 24-field native controller snapshot, set the previous-state snapshot, and synchronize horn history.
+- **Pad update callback:** a game-thread callback immediately after `CPad::UpdatePads()` and before gameplay consumes the new input.
 - **Local player mutation:** position/heading, velocity, health/armour, visibility and collision setters. The handle is resolved again on the game thread for every write.
 - **Model streaming:** non-blocking DFF model request and loaded-state query, with an optional priority flag.
 - **Model references:** acquire/release leases with unique opaque 64-bit tokens. Each successful acquire adds one native model reference and one TXD reference. For standard skin IDs 0–288 except 7, the lease also retains base player model 7 and its TXD. Release accepts only a live token issued by this host; a lease currently bound to the local player returns `IN_USE`.
@@ -22,7 +24,8 @@ Remote entity creation/mutation and remote-input slots remain null and their cap
 1. `WinMain` captures the game thread and sets the runtime to `STARTING` after the duplicate-instance check and before game initialization.
 2. The first `CGame::Process` call is the ready boundary. It follows `InitialiseGame()`, so the world exists before `on_engine_ready` is delivered. The runtime becomes `READY`, then `RUNNING`.
 3. Every `CGame::Process` call updates the frame snapshot and invokes `on_frame_begin` on the game thread, before `CPad::UpdatePads()`.
-4. `CGame::Shutdown` sends `on_engine_shutdown` before world teardown. After the callback returns, the host releases any model-reference leases that the consumer did not explicitly release.
+4. After `CPad::UpdatePads()` completes, the host invokes `on_pad_updated` on the game thread. This is the safe input-injection window before gameplay consumes the pad state.
+5. `CGame::Shutdown` sends `on_engine_shutdown` before world teardown. After the callback returns, the host releases any model-reference leases that the consumer did not explicitly release.
 5. The WinMain early-exit cleanup and normal process exit both set the host state to `STOPPED`.
 
 Operations that touch engine state are game-thread only. `get_runtime_state` is an atomic state read and may be called from another thread. Callbacks run synchronously on the game thread; the host does not hold a lock while invoking them. A consumer that attaches after the first frame still receives `on_engine_ready` once when it registers the callback.
@@ -59,3 +62,14 @@ The API table is append-only within ABI v1. The MTA-side validator checks `struc
 The host implementation is compiled into the Windows target by `ide/vs2025/gtasa.vcxproj`. The Linux/macOS CMake build discovers new `src/` source files automatically.
 
 This milestone does not yet embed MTA Core, implement the 137-method MTA `CGame` interface, provide a concrete `CPlayerPed/CPed` adapter that consumes `set_local_player_model`, create remote entities, or connect networking/resource synchronization. The native host can change the existing single-player ped's model, but the MTA client does not yet call that operation. The ABI is a host bridge foundation, not a playable MTA client.
+
+
+## Local-player gameplay flags
+
+The existing `MtaSaModernEntityState::flags` field defines three additive v1 bits:
+
+- `MTA_SAMODERN_ENTITY_FLAG_IN_VEHICLE`: native ped's in-vehicle flag.
+- `MTA_SAMODERN_ENTITY_FLAG_AIMING_GUN`: native ped's aiming-gun flag.
+- `MTA_SAMODERN_ENTITY_FLAG_DEAD`: native ped is in the dead state or its health is non-positive.
+
+These flags are a deliberately small snapshot of gameplay context. They do not expose weapon slot, vehicle-entry task type, secondary task state, or controller configuration. Consumers must not infer those missing values from these bits.
