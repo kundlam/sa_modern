@@ -4374,17 +4374,17 @@ static void StartOptionalMtaSaModernModule() {
   const DWORD length = GetEnvironmentVariableA(
       "MTA_SAMODERN_MODULE", modulePath, static_cast<DWORD>(sizeof(modulePath)));
   if (length == 0) {
-    PortLogInfo("MTA x64 module: disabled (MTA_SAMODERN_MODULE is unset)\\n");
+    PortLogInfo("MTA x64 module: disabled (MTA_SAMODERN_MODULE is unset)\n");
     return;
   }
   if (length >= sizeof(modulePath)) {
-    PortLogInfo("MTA x64 module: path exceeds MAX_PATH; not loaded\\n");
+    PortLogInfo("MTA x64 module: path exceeds MAX_PATH; not loaded\n");
     return;
   }
 
   g_mtaSaModernModule = LoadLibraryA(modulePath);
   if (!g_mtaSaModernModule) {
-    PortLogInfo("MTA x64 module: LoadLibrary failed for %s (error %lu)\\n",
+    PortLogInfo("MTA x64 module: LoadLibrary failed for %s (error %lu)\n",
                 modulePath, GetLastError());
     return;
   }
@@ -4394,7 +4394,7 @@ static void StartOptionalMtaSaModernModule() {
   g_mtaSaModernModuleStop = reinterpret_cast<MtaSaModernModuleStop>(
       GetProcAddress(g_mtaSaModernModule, "MtaSaModernGame_Stop"));
   if (!start || !g_mtaSaModernModuleStop) {
-    PortLogInfo("MTA x64 module: required Start/Stop exports are missing\\n");
+    PortLogInfo("MTA x64 module: required Start/Stop exports are missing\n");
     FreeLibrary(g_mtaSaModernModule);
     g_mtaSaModernModule = nullptr;
     g_mtaSaModernModuleStop = nullptr;
@@ -4404,7 +4404,7 @@ static void StartOptionalMtaSaModernModule() {
   uint32_t error = 0;
   const int32_t result = start(&error);
   if (result != 0) {
-    PortLogInfo("MTA x64 module: host attach failed (result %ld, error %u)\\n",
+    PortLogInfo("MTA x64 module: host attach failed (result %ld, error %u)\n",
                 static_cast<long>(result), error);
     FreeLibrary(g_mtaSaModernModule);
     g_mtaSaModernModule = nullptr;
@@ -4412,7 +4412,7 @@ static void StartOptionalMtaSaModernModule() {
     return;
   }
 
-  PortLogInfo("MTA x64 module: attached: %s\\n", modulePath);
+  PortLogInfo("MTA x64 module: attached: %s\n", modulePath);
 }
 
 static void StopOptionalMtaSaModernModule() {
@@ -4422,7 +4422,7 @@ static void StopOptionalMtaSaModernModule() {
     // afterwards so the DLL's static session is safe to destroy on unload.
     int32_t result = g_mtaSaModernModuleStop();
     if (result != 0)
-      PortLogInfo("MTA x64 module: Stop before host shutdown returned %ld\\n",
+      PortLogInfo("MTA x64 module: Stop before host shutdown returned %ld\n",
                   static_cast<long>(result));
 
     MtaSaModernHostShutdown();
@@ -4430,13 +4430,13 @@ static void StopOptionalMtaSaModernModule() {
     result = g_mtaSaModernModuleStop();
     if (result == 0) {
       FreeLibrary(g_mtaSaModernModule);
-      PortLogInfo("MTA x64 module: unloaded\\n");
+      PortLogInfo("MTA x64 module: unloaded\n");
       g_mtaSaModernModule = nullptr;
       g_mtaSaModernModuleStop = nullptr;
     } else {
       // Keep the module loaded rather than unloading code that may still own
       // a host callback. Process exit will reclaim it.
-      PortLogInfo("MTA x64 module: kept loaded after Stop returned %ld\\n",
+      PortLogInfo("MTA x64 module: kept loaded after Stop returned %ld\n",
                   static_cast<long>(result));
     }
   } else {
