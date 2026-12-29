@@ -219,6 +219,8 @@ typedef struct MtaSaModernApi {
         void* context, MtaSaModernControllerState* state_out);
     MtaSaModernResult (MTA_SAMODERN_CALL *set_local_pad_state)(
         void* context, const MtaSaModernControllerState* state);
+    MtaSaModernResult (MTA_SAMODERN_CALL *set_local_pad_previous_state)(
+        void* context, const MtaSaModernControllerState* state);
 } MtaSaModernApi;
 
 /*
