@@ -3,6 +3,7 @@
 #include "MtaSaModernHost.h"
 
 #include "Timer.h"
+#include "Pad.h"
 #include "World.h"
 #include "../ModelInfo/ModelInfo.h"
 #include "../Renderer/Streaming.h"
@@ -703,6 +704,80 @@ MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult GetLocalPadState(
+    void *, MtaSaModernControllerState *stateOut) {
+  if (!stateOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  CPad *pad = CPad::GetPad(0);
+  if (!pad)
+    return MTA_SAMODERN_NOT_READY;
+
+  const CControllerState &source = pad->NewState;
+  *stateOut = {
+      source.LeftStickX, source.LeftStickY, source.RightStickX,
+      source.RightStickY, source.LeftShoulder1, source.LeftShoulder2,
+      source.RightShoulder1, source.RightShoulder2, source.DPadUp,
+      source.DPadDown, source.DPadLeft, source.DPadRight, source.Start,
+      source.Select, source.ButtonSquare, source.ButtonTriangle,
+      source.ButtonCross, source.ButtonCircle, source.ShockButtonL,
+      source.ShockButtonR, source.m_bChatIndicated, source.m_bPedWalk,
+      source.m_bVehicleMouseLook, source.m_bRadioTrackSkip};
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult SetLocalPadState(
+    void *, const MtaSaModernControllerState *state) {
+  if (!state)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t runtimeState =
+      g_runtimeState.load(std::memory_order_acquire);
+  if (runtimeState != MTA_SAMODERN_STATE_READY &&
+      runtimeState != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  CPad *pad = CPad::GetPad(0);
+  if (!pad)
+    return MTA_SAMODERN_NOT_READY;
+
+  CControllerState &target = pad->NewState;
+  target.LeftStickX = state->left_stick_x;
+  target.LeftStickY = state->left_stick_y;
+  target.RightStickX = state->right_stick_x;
+  target.RightStickY = state->right_stick_y;
+  target.LeftShoulder1 = state->left_shoulder1;
+  target.LeftShoulder2 = state->left_shoulder2;
+  target.RightShoulder1 = state->right_shoulder1;
+  target.RightShoulder2 = state->right_shoulder2;
+  target.DPadUp = state->dpad_up;
+  target.DPadDown = state->dpad_down;
+  target.DPadLeft = state->dpad_left;
+  target.DPadRight = state->dpad_right;
+  target.Start = state->start;
+  target.Select = state->select;
+  target.ButtonSquare = state->button_square;
+  target.ButtonTriangle = state->button_triangle;
+  target.ButtonCross = state->button_cross;
+  target.ButtonCircle = state->button_circle;
+  target.ShockButtonL = state->shock_button_l;
+  target.ShockButtonR = state->shock_button_r;
+  target.m_bChatIndicated = state->chat_indicated;
+  target.m_bPedWalk = state->ped_walk;
+  target.m_bVehicleMouseLook = state->vehicle_mouse_look;
+  target.m_bRadioTrackSkip = state->radio_track_skip;
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
   if (paused != 0 && paused != 1)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -748,6 +823,8 @@ const MtaSaModernApi g_api = {
     &AcquireModelReference,
     &ReleaseModelReference,
     &SetLocalPlayerModel,
+    &GetLocalPadState,
+    &SetLocalPadState,
 };
 
 } // namespace
