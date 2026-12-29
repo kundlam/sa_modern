@@ -40,6 +40,8 @@ struct ModelReferenceLease {
 std::array<ModelReferenceLease, MAX_MODEL_REFERENCE_LEASES>
     g_modelReferences{};
 MtaSaModernModelReferenceHandle g_nextModelReferenceHandle = 1;
+MtaSaModernModelReferenceHandle g_localPlayerModelReference =
+    MTA_SAMODERN_INVALID_MODEL_REFERENCE;
 
 constexpr uint32_t LOCAL_PLAYER_HANDLE_ID = 1;
 
@@ -55,6 +57,7 @@ CPlayerPed *RefreshLocalPlayer() {
   CPlayerPed *current = FindPlayerPed();
   if (current != g_cachedLocalPlayer) {
     g_cachedLocalPlayer = current;
+    g_localPlayerModelReference = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
     AdvanceLocalPlayerGeneration();
   }
   return current;
@@ -383,6 +386,15 @@ MtaSaModernResult IsModelLoaded(
   return MTA_SAMODERN_OK;
 }
 
+ModelReferenceLease *FindModelReferenceLease(
+    MtaSaModernModelReferenceHandle handle) {
+  for (ModelReferenceLease &lease : g_modelReferences) {
+    if (lease.active && lease.handle == handle)
+      return &lease;
+  }
+  return nullptr;
+}
+
 size_t FindFreeModelReferenceSlot() {
   for (size_t i = 0; i < g_modelReferences.size(); ++i) {
     if (!g_modelReferences[i].active)
@@ -488,13 +500,10 @@ MtaSaModernResult ReleaseModelReference(
   if (!CStreaming::IsInitialised())
     return MTA_SAMODERN_NOT_READY;
 
-  ModelReferenceLease *lease = nullptr;
-  for (ModelReferenceLease &candidate : g_modelReferences) {
-    if (candidate.active && candidate.handle == reference) {
-      lease = &candidate;
-      break;
-    }
-  }
+  if (reference == g_localPlayerModelReference)
+    return MTA_SAMODERN_IN_USE;
+
+  ModelReferenceLease *lease = FindModelReferenceLease(reference);
   if (!lease)
     return MTA_SAMODERN_INVALID_HANDLE;
 
@@ -529,6 +538,56 @@ void FlushModelReferences() {
   } else {
     g_modelReferences = {};
   }
+}
+
+MtaSaModernResult SetLocalPlayerModel(
+    void *, MtaSaModernEntityHandle playerHandle, uint32_t modelId,
+    MtaSaModernModelReferenceHandle modelReference) {
+  if (modelReference == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
+    return MTA_SAMODERN_INVALID_HANDLE;
+  if (modelId >= NUM_MODEL_INFOS)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  CPlayerPed *player = nullptr;
+  const MtaSaModernResult resolveResult =
+      ResolveLocalPlayerHandle(playerHandle, &player);
+  if (resolveResult != MTA_SAMODERN_OK)
+    return resolveResult;
+
+  ModelReferenceLease *lease = FindModelReferenceLease(modelReference);
+  if (!lease)
+    return MTA_SAMODERN_INVALID_HANDLE;
+  if (lease->modelId != modelId)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!CStreaming::IsInitialised() ||
+      !CStreaming::HasModelLoaded(static_cast<int32>(modelId)))
+    return MTA_SAMODERN_NOT_READY;
+
+  CBaseModelInfo *modelInfo =
+      CModelInfo::GetModelInfo(static_cast<int32>(modelId));
+  if (!modelInfo)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (modelInfo->GetModelType() != MI_TYPE_PED ||
+      modelInfo->GetRwModelType() != rpCLUMP)
+    return MTA_SAMODERN_UNSUPPORTED;
+  if (!modelInfo->GetRwObject())
+    return MTA_SAMODERN_NOT_READY;
+
+  // If the current player already uses this loaded model, bind the caller's
+  // lease without tearing down and rebuilding the same clump.
+  if (player->GetModelIndex() == modelId && player->GetRwObject()) {
+    g_localPlayerModelReference = modelReference;
+    return MTA_SAMODERN_OK;
+  }
+
+  // CEntity::SetModelIndex creates a new RW object but does not delete the
+  // current one. DeleteRwObject must run first so the old clump, entity link
+  // and native model ref are balanced before CPed initializes the new model.
+  player->DeleteRwObject();
+  player->SetModelIndex(modelId);
+
+  g_localPlayerModelReference = modelReference;
+  return MTA_SAMODERN_OK;
 }
 
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
@@ -574,7 +633,8 @@ const MtaSaModernApi g_api = {
     MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS |
         MTA_SAMODERN_CAP_LOCAL_PLAYER |
         MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION |
-        MTA_SAMODERN_CAP_STREAMING | MTA_SAMODERN_CAP_MODEL_REFERENCES,
+        MTA_SAMODERN_CAP_STREAMING | MTA_SAMODERN_CAP_MODEL_REFERENCES |
+        MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -594,6 +654,7 @@ const MtaSaModernApi g_api = {
     &SetEntityUsesCollision,
     &AcquireModelReference,
     &ReleaseModelReference,
+    &SetLocalPlayerModel,
 };
 
 } // namespace
@@ -608,6 +669,7 @@ void MtaSaModernHostInitialize() {
   g_localPlayerGeneration = 0;
   g_modelReferences = {};
   g_nextModelReferenceHandle = 1;
+  g_localPlayerModelReference = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
   g_engineReadyCallbackSent = false;
   g_engineShutdownCallbackSent = false;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
@@ -687,6 +749,7 @@ void MtaSaModernHostInvalidateLocalPlayer() {
     return;
 
   g_cachedLocalPlayer = nullptr;
+  g_localPlayerModelReference = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
   AdvanceLocalPlayerGeneration();
 }
 
@@ -695,6 +758,7 @@ void MtaSaModernHostOnPlayerPedDestroyed(const CPlayerPed *player) {
     return;
 
   g_cachedLocalPlayer = nullptr;
+  g_localPlayerModelReference = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
   AdvanceLocalPlayerGeneration();
 }
 
