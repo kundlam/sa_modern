@@ -227,6 +227,12 @@ MtaSaModernResult GetEntityState(void *,
     snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_AIMING_GUN;
   if (player->GetPedState() == PED_DEAD || player->GetHealth() <= 0.0f)
     snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_DEAD;
+  if (player->m_nCurrentWeapon == 12)
+    snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_DETONATOR_EQUIPPED;
+  const int32_t pedState = player->GetPedState();
+  if (pedState == PED_OPEN_DOOR || pedState == PED_ENTER_CAR ||
+      pedState == PED_CARJACK || pedState == PED_STEAL_CAR)
+    snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_ENTERING_VEHICLE;
   snapshot.transform.position.x = position.x;
   snapshot.transform.position.y = position.y;
   snapshot.transform.position.z = position.z;
