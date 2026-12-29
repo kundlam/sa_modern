@@ -8,6 +8,8 @@ on:
       - "src/Game/Core/MtaSaModernApi.h"
       - "src/Game/Core/MtaSaModernHost.cpp"
       - "src/Game/Core/MtaSaModernHost.h"
+      - "src/Game/Peds/Ped.cpp"
+      - "src/Game/Peds/Ped.h"
       - "src/Game/Core/Game.cpp"
       - "src/Game/win/osw.cpp"
       - "ide/vs2025/gtasa.vcxproj"
