@@ -31,7 +31,7 @@
 extern "C" {
 #endif
 
-#define MTA_SAMODERN_ABI_VERSION 1u
+#define MTA_SAMODERN_ABI_VERSION 2u
 #define MTA_SAMODERN_GET_API_SYMBOL "MTA_SaModern_GetApi"
 
 typedef int32_t MtaSaModernResult;
