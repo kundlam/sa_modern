@@ -622,6 +622,17 @@ MtaSaModernResult SetLocalPlayerModel(
       !CStreaming::HasModelLoaded(static_cast<int32>(modelId)))
     return MTA_SAMODERN_NOT_READY;
 
+  // Standard player skins share animation/model behavior with the base
+  // player model. The lease requests and pins model 7, but assignment must
+  // wait until its clump has actually finished streaming as well.
+  if (modelId <= 288 && modelId != 7) {
+    CBaseModelInfo *basePlayerModel = CModelInfo::GetModelInfo(7);
+    if (!basePlayerModel ||
+        !CStreaming::HasModelLoaded(7) ||
+        !basePlayerModel->GetRwObject())
+      return MTA_SAMODERN_NOT_READY;
+  }
+
   CBaseModelInfo *modelInfo =
       CModelInfo::GetModelInfo(static_cast<int32>(modelId));
   if (!modelInfo)
