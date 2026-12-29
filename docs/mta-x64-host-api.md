@@ -40,9 +40,9 @@ Model requests are non-blocking and run on the game thread. The host checks that
 A request by itself does not pin the model. For persistent ownership, `acquire_model_reference`:
 
 1. validates the model info, CD-image entry and TXD slot;
-2. checks that both the model and TXD 16-bit reference counters have room;
+2. checks that both the model and TXD 16-bit reference counters have room and that a fixed lease slot is available;
 3. queues the non-blocking model request;
-4. creates a unique lease token and calls `CBaseModelInfo::AddRef()`, which increments both the model and TXD reference counts.
+4. allocates one of the 4096 fixed lease slots, creates a unique token and calls `CBaseModelInfo::AddRef()`, which increments both the model and TXD reference counts.
 
 `release_model_reference` accepts only a live token from the host, calls `CBaseModelInfo::RemoveRef()` once and invalidates that token. Releasing an unknown or already released token returns `INVALID_HANDLE`. All remaining leases are released during engine shutdown after the consumer's shutdown callback. A token never contains or exposes a model pointer.
 
