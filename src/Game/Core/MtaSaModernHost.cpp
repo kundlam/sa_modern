@@ -14,6 +14,9 @@
 #include <cstddef>
 #include <cstring>
 #include <thread>
+#include <limits>
+#include <new>
+#include <unordered_map>
 
 namespace {
 
@@ -26,6 +29,9 @@ bool g_engineReadyCallbackSent = false;
 bool g_engineShutdownCallbackSent = false;
 CPlayerPed *g_cachedLocalPlayer = nullptr;
 uint32_t g_localPlayerGeneration = 0;
+std::unordered_map<MtaSaModernModelReferenceHandle, uint32_t>
+    g_modelReferences;
+MtaSaModernModelReferenceHandle g_nextModelReferenceHandle = 1;
 
 constexpr uint32_t LOCAL_PLAYER_HANDLE_ID = 1;
 
@@ -369,6 +375,119 @@ MtaSaModernResult IsModelLoaded(
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernModelReferenceHandle AllocateModelReferenceHandle() {
+  for (size_t attempts = 0; attempts <= g_modelReferences.size(); ++attempts) {
+    const MtaSaModernModelReferenceHandle candidate =
+        g_nextModelReferenceHandle++;
+    if (g_nextModelReferenceHandle == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
+      g_nextModelReferenceHandle = 1;
+    if (candidate != MTA_SAMODERN_INVALID_MODEL_REFERENCE &&
+        g_modelReferences.find(candidate) == g_modelReferences.end())
+      return candidate;
+  }
+  return MTA_SAMODERN_INVALID_MODEL_REFERENCE;
+}
+
+MtaSaModernResult AcquireModelReference(
+    void *, uint32_t modelId, uint32_t flags,
+    MtaSaModernModelReferenceHandle *referenceOut) {
+  if (!referenceOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  *referenceOut = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
+
+  if (flags & ~MTA_SAMODERN_MODEL_REQUEST_PRIORITY)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (modelId >= NUM_MODEL_INFOS)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+  if (!CStreaming::IsInitialised())
+    return MTA_SAMODERN_NOT_READY;
+
+  CBaseModelInfo *modelInfo =
+      CModelInfo::GetModelInfo(static_cast<int32>(modelId));
+  if (!modelInfo)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!CStreaming::IsObjectInCdImage(static_cast<int32>(modelId)))
+    return MTA_SAMODERN_UNSUPPORTED;
+  if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max())
+    return MTA_SAMODERN_OUT_OF_MEMORY;
+
+  const MtaSaModernResult requestResult = RequestModel(nullptr, modelId, flags);
+  if (requestResult != MTA_SAMODERN_OK)
+    return requestResult;
+
+  const MtaSaModernModelReferenceHandle reference =
+      AllocateModelReferenceHandle();
+  if (reference == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
+    return MTA_SAMODERN_OUT_OF_MEMORY;
+
+  try {
+    g_modelReferences.emplace(reference, modelId);
+  } catch (const std::bad_alloc &) {
+    return MTA_SAMODERN_OUT_OF_MEMORY;
+  }
+
+  // This increments the native model reference and the model's TXD reference.
+  // Streaming eviction checks GetNumRefs(), so a leased model cannot be evicted.
+  modelInfo->AddRef();
+  *referenceOut = reference;
+  return MTA_SAMODERN_OK;
+}
+
+MtaSaModernResult ReleaseModelReference(
+    void *, MtaSaModernModelReferenceHandle reference) {
+  if (reference == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
+    return MTA_SAMODERN_INVALID_HANDLE;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING &&
+      state != MTA_SAMODERN_STATE_STOPPING)
+    return MTA_SAMODERN_NOT_READY;
+  if (!CStreaming::IsInitialised())
+    return MTA_SAMODERN_NOT_READY;
+
+  const auto it = g_modelReferences.find(reference);
+  if (it == g_modelReferences.end())
+    return MTA_SAMODERN_INVALID_HANDLE;
+
+  CBaseModelInfo *modelInfo =
+      CModelInfo::GetModelInfo(static_cast<int32>(it->second));
+  if (!modelInfo)
+    return MTA_SAMODERN_FAILED;
+
+  modelInfo->RemoveRef();
+  g_modelReferences.erase(it);
+  return MTA_SAMODERN_OK;
+}
+
+void FlushModelReferences() {
+  if (!IsMainThread())
+    return;
+
+  // Game shutdown normally reaches this while streaming/model stores still
+  // exist. If the renderer has already torn streaming down, those stores are
+  // being destroyed as part of the same shutdown and must not be touched.
+  if (CStreaming::IsInitialised()) {
+    for (const auto &entry : g_modelReferences) {
+      CBaseModelInfo *modelInfo =
+          CModelInfo::GetModelInfo(static_cast<int32>(entry.second));
+      if (modelInfo)
+        modelInfo->RemoveRef();
+    }
+  }
+
+  g_modelReferences.clear();
+}
+
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
   if (!frameOut)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -412,7 +531,7 @@ const MtaSaModernApi g_api = {
     MTA_SAMODERN_CAP_LIFECYCLE | MTA_SAMODERN_CAP_FRAME_CALLBACKS |
         MTA_SAMODERN_CAP_LOCAL_PLAYER |
         MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION |
-        MTA_SAMODERN_CAP_STREAMING,
+        MTA_SAMODERN_CAP_STREAMING | MTA_SAMODERN_CAP_MODEL_REFERENCES,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -430,6 +549,8 @@ const MtaSaModernApi g_api = {
     &IsModelLoaded,
     nullptr,
     &SetEntityUsesCollision,
+    &AcquireModelReference,
+    &ReleaseModelReference,
 };
 
 } // namespace
@@ -512,6 +633,8 @@ void MtaSaModernHostOnEngineShutdown() {
     if (g_callbacks.on_engine_shutdown)
       g_callbacks.on_engine_shutdown(g_callbacksUser);
   }
+
+  FlushModelReferences();
 }
 
 void MtaSaModernHostInvalidateLocalPlayer() {
@@ -535,6 +658,7 @@ void MtaSaModernHostShutdown() {
     return;
 
   MtaSaModernHostOnEngineShutdown();
+  FlushModelReferences();
   g_runtimeState.store(MTA_SAMODERN_STATE_STOPPED,
                        std::memory_order_release);
   g_callbacks = {};
