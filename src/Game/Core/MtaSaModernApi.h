@@ -66,7 +66,8 @@ enum MtaSaModernCapability {
     MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT = (uint64_t)1 << 8,
         MTA_SAMODERN_CAP_LOCAL_PAD_INPUT = (uint64_t)1 << 9,
         MTA_SAMODERN_CAP_PAD_UPDATE_CALLBACK = (uint64_t)1 << 10,
-    MTA_SAMODERN_CAP_CONTROLLER_CONFIG = (uint64_t)1 << 11
+    MTA_SAMODERN_CAP_CONTROLLER_CONFIG = (uint64_t)1 << 11,
+    MTA_SAMODERN_CAP_GAME_STATE = (uint64_t)1 << 12
 };
 
 enum MtaSaModernModelRequestFlag {
@@ -170,6 +171,15 @@ typedef struct MtaSaModernCallbacks {
     MtaSaModernFrameCallback on_pad_updated;
 } MtaSaModernCallbacks;
 
+enum MtaSaModernGameStateFlag {
+    MTA_SAMODERN_GAME_STATE_FRONTEND = 1u << 0,
+    MTA_SAMODERN_GAME_STATE_MENU_OPEN = 1u << 1,
+    MTA_SAMODERN_GAME_STATE_LOCAL_PLAYER = 1u << 2,
+    MTA_SAMODERN_GAME_STATE_GAMEPLAY_ACTIVE = 1u << 3,
+    MTA_SAMODERN_GAME_STATE_CUTSCENE = 1u << 4,
+    MTA_SAMODERN_GAME_STATE_PAUSED = 1u << 5
+};
+
 typedef struct MtaSaModernApi {
     uint32_t struct_size;
     uint32_t abi_version;
@@ -234,6 +244,8 @@ typedef struct MtaSaModernApi {
     MtaSaModernResult (MTA_SAMODERN_CALL *get_controller_key)(
         void* context, uint32_t action, uint32_t controller_type,
         int32_t* key_out);
+    MtaSaModernResult (MTA_SAMODERN_CALL *get_game_state)(
+        void* context, uint32_t* flags_out);
 } MtaSaModernApi;
 
 /*
