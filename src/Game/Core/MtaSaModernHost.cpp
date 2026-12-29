@@ -29,6 +29,8 @@ uint32_t g_localPlayerGeneration = 0;
 
 constexpr uint32_t LOCAL_PLAYER_HANDLE_ID = 1;
 
+bool IsMainThread();
+
 void AdvanceLocalPlayerGeneration() {
   ++g_localPlayerGeneration;
   if (g_localPlayerGeneration == 0)
