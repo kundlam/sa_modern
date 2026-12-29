@@ -144,6 +144,7 @@ MtaSaModernResult SetCallbacks(void *, const MtaSaModernCallbacks *callbacks,
     MTA_SAMODERN_READ_CALLBACK(on_frame_begin);
     MTA_SAMODERN_READ_CALLBACK(on_before_render);
     MTA_SAMODERN_READ_CALLBACK(on_engine_shutdown);
+    MTA_SAMODERN_READ_CALLBACK(on_pad_updated);
 
 #undef MTA_SAMODERN_READ_CALLBACK
   }
@@ -848,6 +849,20 @@ void MtaSaModernHostInitialize() {
   g_engineShutdownCallbackSent = false;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
                        std::memory_order_release);
+}
+
+void MtaSaModernHostOnPadUpdated() {
+  if (!IsMainThread())
+    return;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return;
+
+  const MtaSaModernFrameCallback callback = g_callbacks.on_pad_updated;
+  if (callback)
+    callback(g_callbacksUser, &g_frameInfo);
 }
 
 void MtaSaModernHostOnFrameBegin() {
