@@ -422,7 +422,9 @@ MtaSaModernResult AcquireModelReference(
       !CTxdStore::IsValidSlot(txdIndex))
     return MTA_SAMODERN_UNSUPPORTED;
 
-  if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max())
+  if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max() ||
+      CTxdStore::GetNumRefs(txdIndex) >=
+          std::numeric_limits<int16>::max())
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
   const MtaSaModernResult requestResult = RequestModel(nullptr, modelId, flags);
