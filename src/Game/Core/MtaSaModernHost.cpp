@@ -829,6 +829,29 @@ MtaSaModernResult SetLocalPadPreviousState(
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult SetLocalPadHornState(void *, int32_t active) {
+  if (active != 0 && active != 1)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t runtimeState =
+      g_runtimeState.load(std::memory_order_acquire);
+  if (runtimeState != MTA_SAMODERN_STATE_READY &&
+      runtimeState != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  CPad *pad = CPad::GetPad(0);
+  if (!pad)
+    return MTA_SAMODERN_NOT_READY;
+
+  // sa_modern advances horn history in fixed 40 ms slots. The pad update
+  // already created this frame's slot; only promote it when MTA injects horn.
+  if (active)
+    pad->HornHistory[pad->HornHistoryIndex] = true;
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
   if (paused != 0 && paused != 1)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -879,6 +902,7 @@ const MtaSaModernApi g_api = {
     &GetLocalPadState,
     &SetLocalPadState,
     &SetLocalPadPreviousState,
+    &SetLocalPadHornState,
 };
 
 } // namespace
