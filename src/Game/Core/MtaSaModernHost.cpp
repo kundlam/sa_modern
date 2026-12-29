@@ -26,6 +26,19 @@
 static_assert(sizeof(MtaSaModernControllerState) == sizeof(CControllerState),
               "MTA controller state ABI must match the host pad state size");
 
+static_assert(PED_FIREWEAPON == 0 && PED_CYCLE_WEAPON_RIGHT == 2 &&
+                  VEHICLE_HANDBRAKE == 31,
+              "Host controller action ordinals changed.");
+static_assert(VEHICLE_LOOKLEFT == 34 && VEHICLE_TURRETLEFT == 38 &&
+                  VEHICLE_TURRETUP == 40 && VEHICLE_TURRETDOWN == 41,
+              "Host vehicle/turret action ordinals changed.");
+static_assert(PED_LOCK_TARGET == 45 && CONVERSATION_YES == 47 &&
+                  GROUP_CONTROL_BWD == 50,
+              "Host target/conversation/group action ordinals changed.");
+static_assert(KEYBOARD == 0 && OPTIONAL_EXTRA == 1 && MOUSE == 2 &&
+                  JOYSTICK == 3,
+              "Host controller device ordinals changed.");
+
 namespace {
 
 std::atomic<uint32_t> g_runtimeState{MTA_SAMODERN_STATE_STOPPED};
