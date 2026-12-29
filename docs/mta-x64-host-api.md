@@ -11,9 +11,10 @@ The ABI is intentionally narrower than a game adapter. It does not expose C++ en
 - **Local player (read-only):** a generation-checked opaque 64-bit handle and a snapshot containing world position, heading, velocity, health and armour. Position and velocity follow the current vehicle when the player is driving or riding.
 - **Local player mutation:** position/heading, velocity, health/armour, visibility and collision setters. The handle is resolved again on the game thread for every write.
 - **Model streaming:** non-blocking DFF model request and loaded-state query, with an optional priority flag.
-- **Model references:** acquire/release leases with unique opaque 64-bit tokens. Each successful acquire adds one native model reference and one TXD reference. Release accepts only a live token issued by this host.
+- **Model references:** acquire/release leases with unique opaque 64-bit tokens. Each successful acquire adds one native model reference and one TXD reference. Release accepts only a live token issued by this host; a lease currently bound to the local player returns `IN_USE`.
+- **Local-player model assignment:** assign a loaded `MI_TYPE_PED` clump to the native local player using a matching active model-reference lease. The host deletes the old RW clump, calls the native `CPed::SetModelIndex` path, verifies that the new clump exists and attempts to restore the previous model on failure. Skin changes while the player is in a vehicle return `UNSUPPORTED` until occupant/seat relinking is implemented.
 
-Remote entity creation/mutation and remote-input slots remain null and their capability bits are not set. A model reference keeps the model and its TXD resident, but does not assign that model to a ped. Model assignment, task/weapon/animation state and vehicle occupancy are not part of this ABI yet.
+Remote entity creation/mutation and remote-input slots remain null and their capability bits are not set. Model assignment applies only to the engine-owned local player; it does not create an MTA-managed ped, remote entities or player networking. Task/weapon/animation state and vehicle occupancy are not part of this ABI yet.
 
 ## Runtime lifecycle and threading
 
@@ -35,7 +36,7 @@ The transform setter validates every coordinate, maps position through the ped's
 
 ## Model streaming and reference leases
 
-Model requests are non-blocking and run on the game thread. The host checks that the game is `READY`/`RUNNING`, streaming has initialized, the id is within the DFF model-info range, a model-info object exists and the model has a CD-image entry before forwarding the request. Only the portable priority flag is exposed; it maps to sa_modern's `STRFLAG_PRIORITY_LOAD`.
+Model requests are non-blocking and run on the game thread. The host checks that the game is `READY`/`RUNNING`, streaming has initialized, the id is within the DFF model-info range, a model-info object exists and the model has a CD-image entry before forwarding the request. Only the portable priority flag is exposed; it maps to sa_modern's `STRFLAG_PRIORITY_LOAD`. For standard skin IDs 0–288 other than 7, the host also requests base player model 7 first when it is not loaded, matching the dependency used by the retail MTA model loader.
 
 A request by itself does not pin the model. For persistent ownership, `acquire_model_reference`:
 
@@ -44,9 +45,9 @@ A request by itself does not pin the model. For persistent ownership, `acquire_m
 3. queues the non-blocking model request;
 4. allocates one of the 4096 fixed lease slots, creates a unique token and calls `CBaseModelInfo::AddRef()`, which increments both the model and TXD reference counts.
 
-`release_model_reference` accepts only a live token from the host, calls `CBaseModelInfo::RemoveRef()` once and invalidates that token. Releasing an unknown or already released token returns `INVALID_HANDLE`. All remaining leases are released during engine shutdown after the consumer's shutdown callback. A token never contains or exposes a model pointer.
+`release_model_reference` accepts only a live token from the host, calls `CBaseModelInfo::RemoveRef()` once and invalidates that token. Releasing an unknown or already released token returns `INVALID_HANDLE`; releasing the lease currently bound to the local player returns `IN_USE`. When another model is successfully assigned, the old token becomes releasable. All remaining leases are released during engine shutdown after the consumer's shutdown callback. A token never contains or exposes a model pointer.
 
-This provides residency protection only. The adapter still needs a validated model assignment operation and balanced ownership across player model changes, respawns and reconnects before a skin change can be enabled.
+`set_local_player_model` requires the local-player, streaming and model-reference capabilities. It only accepts a matching active lease for a loaded ped model with an RW clump. It does not expose a raw ped pointer. It refuses to change skins while the player is in a vehicle because seat/occupant relinking is not implemented yet.
 
 ## ABI compatibility
 
@@ -56,4 +57,4 @@ The API table is append-only within ABI v1. The MTA-side validator checks `struc
 
 The host implementation is compiled into the Windows target by `ide/vs2025/gtasa.vcxproj`. The Linux/macOS CMake build discovers new `src/` source files automatically.
 
-This milestone does not yet embed MTA Core, implement the 137-method MTA `CGame` interface, provide a concrete `CPlayerPed/CPed` adapter, assign models to the player, create remote entities, or connect networking/resource synchronization. The ABI is a host bridge foundation, not a playable MTA client.
+This milestone does not yet embed MTA Core, implement the 137-method MTA `CGame` interface, provide a concrete `CPlayerPed/CPed` adapter that consumes `set_local_player_model`, create remote entities, or connect networking/resource synchronization. The native host can change the existing single-player ped's model, but the MTA client does not yet call that operation. The ABI is a host bridge foundation, not a playable MTA client.
