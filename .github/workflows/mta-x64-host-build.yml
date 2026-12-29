@@ -103,3 +103,29 @@ jobs:
             build/windows-x64/*.dll
           if-no-files-found: error
           retention-days: 7
+
+      - name: Checkout matching MTA x64 client branch
+        uses: actions/checkout@v4
+        with:
+          repository: kundlam/mtasa-blue
+          ref: dev/x64-client-port
+          path: mtasa-blue
+          persist-credentials: false
+
+      - name: Configure MTA x64 ABI and module tests
+        run: cmake -S mtasa-blue/Tests/game_sa_modern_abi -B build/mtasa-x64-abi -A x64
+
+      - name: Build MTA x64 ABI and module tests
+        run: cmake --build build/mtasa-x64-abi --config Release
+
+      - name: Run MTA x64 ABI and module tests
+        run: ctest --test-dir build/mtasa-x64-abi -C Release --output-on-failure
+
+      - name: Upload MTA x64 CTest diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mtasa-x64-abi-ctest-logs
+          path: build/mtasa-x64-abi/Testing/Temporary/LastTest.log
+          if-no-files-found: warn
+          retention-days: 7
