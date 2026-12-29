@@ -430,11 +430,10 @@ void MtaSaModernHostInitialize() {
   g_callbacksUser = nullptr;
   g_frameInfo = {};
   g_frameInfo.struct_size = static_cast<uint32_t>(sizeof(g_frameInfo));
-  RefreshLocalPlayer();
-  g_engineReadyCallbackSent = false;
-  g_engineShutdownCallbackSent = false;
   g_cachedLocalPlayer = nullptr;
   g_localPlayerGeneration = 0;
+  g_engineReadyCallbackSent = false;
+  g_engineShutdownCallbackSent = false;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
                        std::memory_order_release);
 }
@@ -449,7 +448,7 @@ void MtaSaModernHostOnFrameBegin() {
       state == MTA_SAMODERN_STATE_FAILED)
     return;
 
-  g_frameInfo.struct_size = sizeof(g_frameInfo);
+  g_frameInfo.struct_size = static_cast<uint32_t>(sizeof(g_frameInfo));
   g_frameInfo.frame_number = CTimer::m_FrameCounter;
   g_frameInfo.delta_seconds =
       (CTimer::m_UserPause || CTimer::m_CodePause)
