@@ -81,7 +81,9 @@ enum MtaSaModernEntityKind {
 enum MtaSaModernEntityFlag {
     MTA_SAMODERN_ENTITY_FLAG_IN_VEHICLE = (uint32_t)1 << 0,
     MTA_SAMODERN_ENTITY_FLAG_AIMING_GUN = (uint32_t)1 << 1,
-    MTA_SAMODERN_ENTITY_FLAG_DEAD = (uint32_t)1 << 2
+    MTA_SAMODERN_ENTITY_FLAG_DEAD = (uint32_t)1 << 2,
+    MTA_SAMODERN_ENTITY_FLAG_DETONATOR_EQUIPPED = (uint32_t)1 << 3,
+    MTA_SAMODERN_ENTITY_FLAG_ENTERING_VEHICLE = (uint32_t)1 << 4
 };
 
 enum MtaSaModernRuntimeState {
