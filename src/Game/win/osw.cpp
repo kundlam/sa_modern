@@ -1,4 +1,5 @@
 #include <windows.h>
+#include <cstdint>
 // SHGetFolderPathA, for the user folder when the registry's documents folder
 // can't be used (InitUserDirectories)
 #include <shlobj.h>
@@ -4360,14 +4361,94 @@ static void GTASAMF_CDECL GtasamfLog(void *, gtasamf_i32 level,
   PortLog(portLevel, "gtasamf: %s\n", line);
 }
 
+// Optional MTA x64 game module. The path is supplied explicitly so the
+// standalone sa_modern install does not depend on an MTA installation layout.
+using MtaSaModernModuleStart = int32_t(__cdecl *)(uint32_t *);
+using MtaSaModernModuleStop = int32_t(__cdecl *)();
+
+static HMODULE g_mtaSaModernModule = nullptr;
+static MtaSaModernModuleStop g_mtaSaModernModuleStop = nullptr;
+
+static void StartOptionalMtaSaModernModule() {
+  char modulePath[MAX_PATH] = {};
+  const DWORD length = GetEnvironmentVariableA(
+      "MTA_SAMODERN_MODULE", modulePath, static_cast<DWORD>(sizeof(modulePath)));
+  if (length == 0) {
+    PortLogInfo("MTA x64 module: disabled (MTA_SAMODERN_MODULE is unset)\\n");
+    return;
+  }
+  if (length >= sizeof(modulePath)) {
+    PortLogInfo("MTA x64 module: path exceeds MAX_PATH; not loaded\\n");
+    return;
+  }
+
+  g_mtaSaModernModule = LoadLibraryA(modulePath);
+  if (!g_mtaSaModernModule) {
+    PortLogInfo("MTA x64 module: LoadLibrary failed for %s (error %lu)\\n",
+                modulePath, GetLastError());
+    return;
+  }
+
+  auto start = reinterpret_cast<MtaSaModernModuleStart>(
+      GetProcAddress(g_mtaSaModernModule, "MtaSaModernGame_Start"));
+  g_mtaSaModernModuleStop = reinterpret_cast<MtaSaModernModuleStop>(
+      GetProcAddress(g_mtaSaModernModule, "MtaSaModernGame_Stop"));
+  if (!start || !g_mtaSaModernModuleStop) {
+    PortLogInfo("MTA x64 module: required Start/Stop exports are missing\\n");
+    FreeLibrary(g_mtaSaModernModule);
+    g_mtaSaModernModule = nullptr;
+    g_mtaSaModernModuleStop = nullptr;
+    return;
+  }
+
+  uint32_t error = 0;
+  const int32_t result = start(&error);
+  if (result != 0) {
+    PortLogInfo("MTA x64 module: host attach failed (result %ld, error %u)\\n",
+                static_cast<long>(result), error);
+    FreeLibrary(g_mtaSaModernModule);
+    g_mtaSaModernModule = nullptr;
+    g_mtaSaModernModuleStop = nullptr;
+    return;
+  }
+
+  PortLogInfo("MTA x64 module: attached: %s\\n", modulePath);
+}
+
+static void StopOptionalMtaSaModernModule() {
+  if (g_mtaSaModernModule && g_mtaSaModernModuleStop) {
+    // First unregister while the host is still alive. If teardown has already
+    // started, the host shutdown callback detaches the session; retry Stop
+    // afterwards so the DLL's static session is safe to destroy on unload.
+    int32_t result = g_mtaSaModernModuleStop();
+    if (result != 0)
+      PortLogInfo("MTA x64 module: Stop before host shutdown returned %ld\\n",
+                  static_cast<long>(result));
+
+    MtaSaModernHostShutdown();
+
+    result = g_mtaSaModernModuleStop();
+    if (result == 0) {
+      FreeLibrary(g_mtaSaModernModule);
+      PortLogInfo("MTA x64 module: unloaded\\n");
+      g_mtaSaModernModule = nullptr;
+      g_mtaSaModernModuleStop = nullptr;
+    } else {
+      // Keep the module loaded rather than unloading code that may still own
+      // a host callback. Process exit will reclaim it.
+      PortLogInfo("MTA x64 module: kept loaded after Stop returned %ld\\n",
+                  static_cast<long>(result));
+    }
+  } else {
+    MtaSaModernHostShutdown();
+  }
+}
+
 // Not PC's: WinMain's end before its loop (the device selection's EXIT, a
-// restart for another renderer, a renderer that didn't start, #5968): gtasamf
-// stopped here, as at the loop's end. Its atexit stop isn't enough: it runs
-// after the statics gtasamf made while it started (its mods' session and its
-// UI) are destroyed, and the stop then deletes the mod manager a second time
-// (the STL's unique_ptr keeps its pointer once destroyed)
+// restart for another renderer, a renderer that didn't start, #5968): stop
+// optional integrations before the embedded modding framework.
 static int EndBeforeLoop(int code) {
-  MtaSaModernHostShutdown();
+  StopOptionalMtaSaModernModule();
   gtasamf_embed_stop();
   return code;
 }
@@ -4424,6 +4505,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine,
   }
 
   MtaSaModernHostInitialize();
+  StartOptionalMtaSaModernModule();
 
   // not PC's: gtasamf, the modding framework, is built into the game (no ASI
   // loader): started before the game's own initialisation, stopped at the end
@@ -4789,7 +4871,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine,
   RsEventHandler(rsRWTERMINATE, NULL);
   DestroyWindow((HWND)PSGLOBAL(hWnd));
   RsEventHandler(rsTERMINATE, NULL);
-  MtaSaModernHostShutdown();
+  StopOptionalMtaSaModernModule();
   gtasamf_embed_stop();
   free(argv);
   ShowCursor(TRUE);
