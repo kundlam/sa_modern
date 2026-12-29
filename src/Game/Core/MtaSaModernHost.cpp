@@ -19,6 +19,9 @@
 #include <limits>
 #include <array>
 
+static_assert(sizeof(MtaSaModernControllerState) == sizeof(CControllerState),
+              "MTA controller state ABI must match the host pad state size");
+
 namespace {
 
 std::atomic<uint32_t> g_runtimeState{MTA_SAMODERN_STATE_STOPPED};
