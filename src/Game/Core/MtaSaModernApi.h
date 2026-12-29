@@ -63,7 +63,8 @@ enum MtaSaModernCapability {
     MTA_SAMODERN_CAP_REMOTE_INPUT    = (uint64_t)1 << 5,
     MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION = (uint64_t)1 << 6,
     MTA_SAMODERN_CAP_MODEL_REFERENCES = (uint64_t)1 << 7,
-    MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT = (uint64_t)1 << 8
+    MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT = (uint64_t)1 << 8,
+        MTA_SAMODERN_CAP_LOCAL_PAD_INPUT = (uint64_t)1 << 9
 };
 
 enum MtaSaModernModelRequestFlag {
@@ -112,6 +113,15 @@ typedef struct MtaSaModernEntityCreateInfo {
     uint32_t flags;
     MtaSaModernTransform transform;
 } MtaSaModernEntityCreateInfo;
+
+typedef struct MtaSaModernControllerState {
+    int16_t left_stick_x, left_stick_y, right_stick_x, right_stick_y;
+    int16_t left_shoulder1, left_shoulder2, right_shoulder1, right_shoulder2;
+    int16_t dpad_up, dpad_down, dpad_left, dpad_right;
+    int16_t start, select, button_square, button_triangle;
+    int16_t button_cross, button_circle, shock_button_l, shock_button_r;
+    int16_t chat_indicated, ped_walk, vehicle_mouse_look, radio_track_skip;
+} MtaSaModernControllerState;
 
 typedef struct MtaSaModernEntityState {
     uint32_t struct_size;
@@ -203,6 +213,10 @@ typedef struct MtaSaModernApi {
     MtaSaModernResult (MTA_SAMODERN_CALL *set_local_player_model)(
         void* context, MtaSaModernEntityHandle player, uint32_t model_id,
         MtaSaModernModelReferenceHandle model_reference);
+    MtaSaModernResult (MTA_SAMODERN_CALL *get_local_pad_state)(
+        void* context, MtaSaModernControllerState* state_out);
+    MtaSaModernResult (MTA_SAMODERN_CALL *set_local_pad_state)(
+        void* context, const MtaSaModernControllerState* state);
 } MtaSaModernApi;
 
 /*
