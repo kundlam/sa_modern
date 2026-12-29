@@ -35,8 +35,8 @@ static_assert(VEHICLE_LOOKLEFT == 34 && VEHICLE_TURRETLEFT == 38 &&
 static_assert(PED_LOCK_TARGET == 45 && CONVERSATION_YES == 47 &&
                   GROUP_CONTROL_BWD == 50,
               "Host target/conversation/group action ordinals changed.");
-static_assert(KEYBOARD == 0 && OPTIONAL_EXTRA == 1 && MOUSE == 2 &&
-                  JOYSTICK == 3,
+static_assert(KEYBOARD == 0 && OPTIONAL_EXTRA_KEY == 1 && MOUSE == 2 &&
+                  JOY_STICK == 3,
               "Host controller device ordinals changed.");
 
 namespace {
