@@ -48,8 +48,10 @@ enum MtaSaModernResultCode {
 };
 
 typedef uint64_t MtaSaModernEntityHandle;
+typedef uint64_t MtaSaModernModelReferenceHandle;
 
 #define MTA_SAMODERN_INVALID_ENTITY ((MtaSaModernEntityHandle)0)
+#define MTA_SAMODERN_INVALID_MODEL_REFERENCE ((MtaSaModernModelReferenceHandle)0)
 
 enum MtaSaModernCapability {
     MTA_SAMODERN_CAP_LIFECYCLE       = (uint64_t)1 << 0,
@@ -58,7 +60,8 @@ enum MtaSaModernCapability {
     MTA_SAMODERN_CAP_REMOTE_ENTITIES = (uint64_t)1 << 3,
     MTA_SAMODERN_CAP_STREAMING       = (uint64_t)1 << 4,
     MTA_SAMODERN_CAP_REMOTE_INPUT    = (uint64_t)1 << 5,
-    MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION = (uint64_t)1 << 6
+    MTA_SAMODERN_CAP_LOCAL_PLAYER_MUTATION = (uint64_t)1 << 6,
+    MTA_SAMODERN_CAP_MODEL_REFERENCES = (uint64_t)1 << 7
 };
 
 enum MtaSaModernModelRequestFlag {
@@ -190,6 +193,11 @@ typedef struct MtaSaModernApi {
         const MtaSaModernRemoteInput* input);
     MtaSaModernResult (MTA_SAMODERN_CALL *set_entity_uses_collision)(
         void* context, MtaSaModernEntityHandle entity, int32_t enabled);
+    MtaSaModernResult (MTA_SAMODERN_CALL *acquire_model_reference)(
+        void* context, uint32_t model_id, uint32_t flags,
+        MtaSaModernModelReferenceHandle* reference_out);
+    MtaSaModernResult (MTA_SAMODERN_CALL *release_model_reference)(
+        void* context, MtaSaModernModelReferenceHandle reference);
 } MtaSaModernApi;
 
 /*
