@@ -71,5 +71,7 @@ The existing `MtaSaModernEntityState::flags` field defines three additive v1 bit
 - `MTA_SAMODERN_ENTITY_FLAG_IN_VEHICLE`: native ped's in-vehicle flag.
 - `MTA_SAMODERN_ENTITY_FLAG_AIMING_GUN`: native ped's aiming-gun flag.
 - `MTA_SAMODERN_ENTITY_FLAG_DEAD`: native ped is in the dead state or its health is non-positive.
+- `MTA_SAMODERN_ENTITY_FLAG_DETONATOR_EQUIPPED`: current weapon slot is the detonator slot (12).
+- `MTA_SAMODERN_ENTITY_FLAG_ENTERING_VEHICLE`: ped state is `PED_ENTER_CAR`, `PED_CARJACK`, or `PED_STEAL_CAR`.
 
 These flags are a deliberately small snapshot of gameplay context. They do not expose weapon slot, vehicle-entry task type, secondary task state, or controller configuration. Consumers must not infer those missing values from these bits.
