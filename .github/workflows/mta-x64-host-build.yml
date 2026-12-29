@@ -1,0 +1,91 @@
+name: Build sa_modern x64 MTA host bridge
+
+on:
+  push:
+    branches:
+      - dev/mta-x64-host-api
+    paths:
+      - "src/Game/Core/MtaSaModernApi.h"
+      - "src/Game/Core/MtaSaModernHost.cpp"
+      - "src/Game/Core/MtaSaModernHost.h"
+      - "src/Game/Core/Game.cpp"
+      - "src/Game/win/osw.cpp"
+      - "ide/vs2025/gtasa.vcxproj"
+      - "ide/vs2025/windows-libs.targets"
+      - "tools/windows.py"
+      - "tools/windows_libs.py"
+      - ".gitmodules"
+      - ".github/workflows/mta-x64-host-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mta-x64-host-build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows-x64:
+    name: sa_modern Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 120
+    steps:
+      - name: Checkout sa_modern host and all pinned submodules
+        uses: actions/checkout@v4
+        with:
+          ref: dev/mta-x64-host-api
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Cache Windows build libraries
+        uses: actions/cache@v4
+        with:
+          path: build/windows-libs/downloads
+          key: sa-modern-windows-libs-${{ hashFiles('ide/vs2025/windows-libs.targets') }}
+
+      - name: Verify source dependencies
+        shell: pwsh
+        run: |
+          $required = @(
+            "scm/compiler/xmake.lua",
+            "scm/sources/main.sc",
+            "datafiles/sources/README.md",
+            "thirdparty/gtasamf/CMakeLists.txt"
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path $item)) {
+              throw "Required submodule content is missing: $item"
+            }
+          }
+          git submodule status
+
+      - name: Build sa_modern x64 executable
+        run: python tools/windows.py --arch x64
+
+      - name: Verify x64 executable and MTA host export
+        shell: pwsh
+        run: |
+          $exe = "build/windows-x64/gta_sa.exe"
+          $pdb = "build/windows-x64/gta_sa.pdb"
+          $symbols = "build/windows-x64/gta_sa.symbols.txt"
+          foreach ($file in @($exe, $pdb, $symbols)) {
+            if (-not (Test-Path $file)) {
+              throw "Expected build output not found: $file"
+            }
+          }
+          if (-not (Select-String -Path $symbols -Pattern "MTA_SaModern_GetApi" -Quiet)) {
+            throw "MTA_SaModern_GetApi was not found in the linked symbol table."
+          }
+
+      - name: Upload sa_modern x64 build
+        uses: actions/upload-artifact@v4
+        with:
+          name: sa-modern-windows-x64-mta-host
+          path: |
+            build/windows-x64/gta_sa.exe
+            build/windows-x64/gta_sa.pdb
+            build/windows-x64/gta_sa.symbols.txt
+            build/windows-x64/*.dll
+          if-no-files-found: error
+          retention-days: 7
