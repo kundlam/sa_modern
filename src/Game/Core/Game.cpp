@@ -550,6 +550,7 @@ void CGame::Process() {
   MtaSaModernHostOnFrameBegin();
 
   CPad::UpdatePads();
+  MtaSaModernHostOnPadUpdated();
 
   g_LoadMonitor.BeginFrame();
 
