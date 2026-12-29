@@ -34,6 +34,7 @@ constexpr size_t MAX_MODEL_REFERENCE_LEASES = 4096;
 struct ModelReferenceLease {
   MtaSaModernModelReferenceHandle handle = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
   uint32_t modelId = 0;
+  bool holdsBasePlayerModelReference = false;
   bool active = false;
 };
 
@@ -469,9 +470,30 @@ MtaSaModernResult AcquireModelReference(
       !CTxdStore::IsValidSlot(txdIndex))
     return MTA_SAMODERN_UNSUPPORTED;
 
+  const bool needsBasePlayerModelReference =
+      modelId <= 288 && modelId != 7;
+  CBaseModelInfo *basePlayerModel = nullptr;
+  int32 basePlayerTxdIndex = -1;
+  if (needsBasePlayerModelReference) {
+    basePlayerModel = CModelInfo::GetModelInfo(7);
+    if (!basePlayerModel ||
+        !CStreaming::IsObjectInCdImage(7))
+      return MTA_SAMODERN_UNSUPPORTED;
+
+    basePlayerTxdIndex = basePlayerModel->GetTexDictionary();
+    if (basePlayerTxdIndex < 0 || basePlayerTxdIndex >= TXDSTORE_SIZE ||
+        !CTxdStore::IsValidSlot(basePlayerTxdIndex))
+      return MTA_SAMODERN_UNSUPPORTED;
+  }
+
   if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max() ||
       CTxdStore::GetNumRefs(txdIndex) >=
-          std::numeric_limits<int16>::max())
+          std::numeric_limits<int16>::max() ||
+      (needsBasePlayerModelReference &&
+       (basePlayerModel->GetNumRefs() >=
+            std::numeric_limits<int16>::max() ||
+        CTxdStore::GetNumRefs(basePlayerTxdIndex) >=
+            std::numeric_limits<int16>::max())))
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
   const size_t leaseSlot = FindFreeModelReferenceSlot();
@@ -487,11 +509,19 @@ MtaSaModernResult AcquireModelReference(
   if (requestResult != MTA_SAMODERN_OK)
     return requestResult;
 
-  // This increments the native model reference and the model's TXD reference.
-  // Streaming eviction checks GetNumRefs(), so a leased model cannot be evicted.
+  // Keep the requested model and its TXD resident while the lease is alive.
   modelInfo->AddRef();
+
+  // The retail MTA loader also requests the base player skin (model 7) before
+  // a standard skin. Hold its model/TXD references for the same lease so the
+  // dependency cannot be streamed out while the assigned skin is active.
+  if (needsBasePlayerModelReference)
+    basePlayerModel->AddRef();
+
   g_modelReferences[leaseSlot].handle = reference;
   g_modelReferences[leaseSlot].modelId = modelId;
+  g_modelReferences[leaseSlot].holdsBasePlayerModelReference =
+      needsBasePlayerModelReference;
   g_modelReferences[leaseSlot].active = true;
   *referenceOut = reference;
   return MTA_SAMODERN_OK;
@@ -524,7 +554,17 @@ MtaSaModernResult ReleaseModelReference(
   if (!modelInfo)
     return MTA_SAMODERN_FAILED;
 
+  CBaseModelInfo *basePlayerModel = nullptr;
+  if (lease->holdsBasePlayerModelReference) {
+    basePlayerModel = CModelInfo::GetModelInfo(7);
+    if (!basePlayerModel)
+      return MTA_SAMODERN_FAILED;
+  }
+
   modelInfo->RemoveRef();
+  if (basePlayerModel)
+    basePlayerModel->RemoveRef();
+
   *lease = {};
   return MTA_SAMODERN_OK;
 }
@@ -545,6 +585,12 @@ void FlushModelReferences() {
           CModelInfo::GetModelInfo(static_cast<int32>(lease.modelId));
       if (modelInfo)
         modelInfo->RemoveRef();
+
+      if (lease.holdsBasePlayerModelReference) {
+        CBaseModelInfo *basePlayerModel = CModelInfo::GetModelInfo(7);
+        if (basePlayerModel)
+          basePlayerModel->RemoveRef();
+      }
       lease = {};
     }
   } else {
