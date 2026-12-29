@@ -16,8 +16,7 @@
 #include <cstring>
 #include <thread>
 #include <limits>
-#include <new>
-#include <unordered_map>
+#include <array>
 
 namespace {
 
@@ -30,8 +29,16 @@ bool g_engineReadyCallbackSent = false;
 bool g_engineShutdownCallbackSent = false;
 CPlayerPed *g_cachedLocalPlayer = nullptr;
 uint32_t g_localPlayerGeneration = 0;
-std::unordered_map<MtaSaModernModelReferenceHandle, uint32_t>
-    g_modelReferences;
+constexpr size_t MAX_MODEL_REFERENCE_LEASES = 4096;
+
+struct ModelReferenceLease {
+  MtaSaModernModelReferenceHandle handle = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
+  uint32_t modelId = 0;
+  bool active = false;
+};
+
+std::array<ModelReferenceLease, MAX_MODEL_REFERENCE_LEASES>
+    g_modelReferences{};
 MtaSaModernModelReferenceHandle g_nextModelReferenceHandle = 1;
 
 constexpr uint32_t LOCAL_PLAYER_HANDLE_ID = 1;
@@ -376,14 +383,30 @@ MtaSaModernResult IsModelLoaded(
   return MTA_SAMODERN_OK;
 }
 
+size_t FindFreeModelReferenceSlot() {
+  for (size_t i = 0; i < g_modelReferences.size(); ++i) {
+    if (!g_modelReferences[i].active)
+      return i;
+  }
+  return g_modelReferences.size();
+}
+
 MtaSaModernModelReferenceHandle AllocateModelReferenceHandle() {
   for (size_t attempts = 0; attempts <= g_modelReferences.size(); ++attempts) {
     const MtaSaModernModelReferenceHandle candidate =
         g_nextModelReferenceHandle++;
     if (g_nextModelReferenceHandle == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
       g_nextModelReferenceHandle = 1;
-    if (candidate != MTA_SAMODERN_INVALID_MODEL_REFERENCE &&
-        g_modelReferences.find(candidate) == g_modelReferences.end())
+
+    bool used = false;
+    for (const ModelReferenceLease &lease : g_modelReferences) {
+      if (lease.active && lease.handle == candidate) {
+        used = true;
+        break;
+      }
+    }
+
+    if (candidate != MTA_SAMODERN_INVALID_MODEL_REFERENCE && !used)
       return candidate;
   }
   return MTA_SAMODERN_INVALID_MODEL_REFERENCE;
@@ -427,24 +450,25 @@ MtaSaModernResult AcquireModelReference(
           std::numeric_limits<int16>::max())
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
-  const MtaSaModernResult requestResult = RequestModel(nullptr, modelId, flags);
-  if (requestResult != MTA_SAMODERN_OK)
-    return requestResult;
+  const size_t leaseSlot = FindFreeModelReferenceSlot();
+  if (leaseSlot == g_modelReferences.size())
+    return MTA_SAMODERN_OUT_OF_MEMORY;
 
   const MtaSaModernModelReferenceHandle reference =
       AllocateModelReferenceHandle();
   if (reference == MTA_SAMODERN_INVALID_MODEL_REFERENCE)
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
-  try {
-    g_modelReferences.emplace(reference, modelId);
-  } catch (const std::bad_alloc &) {
-    return MTA_SAMODERN_OUT_OF_MEMORY;
-  }
+  const MtaSaModernResult requestResult = RequestModel(nullptr, modelId, flags);
+  if (requestResult != MTA_SAMODERN_OK)
+    return requestResult;
 
   // This increments the native model reference and the model's TXD reference.
   // Streaming eviction checks GetNumRefs(), so a leased model cannot be evicted.
   modelInfo->AddRef();
+  g_modelReferences[leaseSlot].handle = reference;
+  g_modelReferences[leaseSlot].modelId = modelId;
+  g_modelReferences[leaseSlot].active = true;
   *referenceOut = reference;
   return MTA_SAMODERN_OK;
 }
@@ -464,17 +488,23 @@ MtaSaModernResult ReleaseModelReference(
   if (!CStreaming::IsInitialised())
     return MTA_SAMODERN_NOT_READY;
 
-  const auto it = g_modelReferences.find(reference);
-  if (it == g_modelReferences.end())
+  ModelReferenceLease *lease = nullptr;
+  for (ModelReferenceLease &candidate : g_modelReferences) {
+    if (candidate.active && candidate.handle == reference) {
+      lease = &candidate;
+      break;
+    }
+  }
+  if (!lease)
     return MTA_SAMODERN_INVALID_HANDLE;
 
   CBaseModelInfo *modelInfo =
-      CModelInfo::GetModelInfo(static_cast<int32>(it->second));
+      CModelInfo::GetModelInfo(static_cast<int32>(lease->modelId));
   if (!modelInfo)
     return MTA_SAMODERN_FAILED;
 
   modelInfo->RemoveRef();
-  g_modelReferences.erase(it);
+  *lease = {};
   return MTA_SAMODERN_OK;
 }
 
@@ -486,15 +516,19 @@ void FlushModelReferences() {
   // exist. If the renderer has already torn streaming down, those stores are
   // being destroyed as part of the same shutdown and must not be touched.
   if (CStreaming::IsInitialised()) {
-    for (const auto &entry : g_modelReferences) {
+    for (ModelReferenceLease &lease : g_modelReferences) {
+      if (!lease.active)
+        continue;
+
       CBaseModelInfo *modelInfo =
-          CModelInfo::GetModelInfo(static_cast<int32>(entry.second));
+          CModelInfo::GetModelInfo(static_cast<int32>(lease.modelId));
       if (modelInfo)
         modelInfo->RemoveRef();
+      lease = {};
     }
+  } else {
+    g_modelReferences = {};
   }
-
-  g_modelReferences.clear();
 }
 
 MtaSaModernResult GetFrameInfo(void *, MtaSaModernFrameInfo *frameOut) {
@@ -572,6 +606,8 @@ void MtaSaModernHostInitialize() {
   g_frameInfo.struct_size = static_cast<uint32_t>(sizeof(g_frameInfo));
   g_cachedLocalPlayer = nullptr;
   g_localPlayerGeneration = 0;
+  g_modelReferences = {};
+  g_nextModelReferenceHandle = 1;
   g_engineReadyCallbackSent = false;
   g_engineShutdownCallbackSent = false;
   g_runtimeState.store(MTA_SAMODERN_STATE_STARTING,
