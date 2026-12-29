@@ -358,6 +358,18 @@ MtaSaModernResult RequestModel(
       (flags & MTA_SAMODERN_MODEL_REQUEST_PRIORITY)
           ? STRFLAG_PRIORITY_LOAD
           : 0;
+
+  // Retail MTA requests the base player model before another standard skin.
+  // Some SA ped model/animation paths rely on model 7 being resident.
+  if (modelId <= 288 && modelId != 7 &&
+      !CStreaming::HasModelLoaded(7)) {
+    CBaseModelInfo *basePlayerModel = CModelInfo::GetModelInfo(7);
+    if (!basePlayerModel ||
+        !CStreaming::IsObjectInCdImage(7))
+      return MTA_SAMODERN_UNSUPPORTED;
+    CStreaming::RequestModel(7, engineFlags);
+  }
+
   CStreaming::RequestModel(static_cast<int32>(modelId), engineFlags);
   return MTA_SAMODERN_OK;
 }
@@ -573,6 +585,11 @@ MtaSaModernResult SetLocalPlayerModel(
   if (!modelInfo->GetRwObject())
     return MTA_SAMODERN_NOT_READY;
 
+  // The host has not yet implemented vehicle seat/occupant relinking. Do not
+  // replace a ped clump while the player is inside a vehicle.
+  if (player->m_nPedFlags.bInVehicle)
+    return MTA_SAMODERN_UNSUPPORTED;
+
   // If the current player already uses this loaded model, bind the caller's
   // lease without tearing down and rebuilding the same clump.
   if (player->GetModelIndex() == modelId && player->GetRwObject()) {
@@ -583,8 +600,26 @@ MtaSaModernResult SetLocalPlayerModel(
   // CEntity::SetModelIndex creates a new RW object but does not delete the
   // current one. DeleteRwObject must run first so the old clump, entity link
   // and native model ref are balanced before CPed initializes the new model.
+  const uint32_t previousModelId = player->GetModelIndex();
+  const MtaSaModernModelReferenceHandle previousModelReference =
+      g_localPlayerModelReference;
+
   player->DeleteRwObject();
   player->SetModelIndex(modelId);
+
+  if (player->GetModelIndex() != modelId || !player->GetRwObject()) {
+    // Roll back to the old model while its lease is still active.
+    if (previousModelId < NUM_MODEL_INFOS &&
+        CStreaming::HasModelLoaded(static_cast<int32>(previousModelId))) {
+      player->SetModelIndex(previousModelId);
+    }
+    if (player->GetModelIndex() == previousModelId && player->GetRwObject()) {
+      g_localPlayerModelReference = previousModelReference;
+    } else {
+      g_localPlayerModelReference = MTA_SAMODERN_INVALID_MODEL_REFERENCE;
+    }
+    return MTA_SAMODERN_FAILED;
+  }
 
   g_localPlayerModelReference = modelReference;
   return MTA_SAMODERN_OK;
