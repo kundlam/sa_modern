@@ -779,6 +779,8 @@ MtaSaModernResult SetLocalPadState(
   target.m_bPedWalk = state->ped_walk;
   target.m_bVehicleMouseLook = state->vehicle_mouse_look;
   target.m_bRadioTrackSkip = state->radio_track_skip;
+  if (target.CheckForInput())
+    pad->SetInputOccured();
   return MTA_SAMODERN_OK;
 }
 
