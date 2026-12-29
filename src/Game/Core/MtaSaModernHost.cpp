@@ -113,9 +113,17 @@ MtaSaModernResult SetCallbacks(void *, const MtaSaModernCallbacks *callbacks,
     if (callbacks->struct_size < CALLBACKS_V1_MIN_SIZE)
       return MTA_SAMODERN_INVALID_ARGUMENT;
 
-    const size_t bytes =
-        std::min<size_t>(callbacks->struct_size, sizeof(MtaSaModernCallbacks));
-    std::memcpy(&next, callbacks, bytes);
+#define MTA_SAMODERN_READ_CALLBACK(field)                                      \
+    if (callbacks->struct_size >=                                            \
+        offsetof(MtaSaModernCallbacks, field) + sizeof(callbacks->field))    \
+      next.field = callbacks->field
+
+    MTA_SAMODERN_READ_CALLBACK(on_engine_ready);
+    MTA_SAMODERN_READ_CALLBACK(on_frame_begin);
+    MTA_SAMODERN_READ_CALLBACK(on_before_render);
+    MTA_SAMODERN_READ_CALLBACK(on_engine_shutdown);
+
+#undef MTA_SAMODERN_READ_CALLBACK
   }
 
   next.struct_size = static_cast<uint32_t>(sizeof(MtaSaModernCallbacks));
