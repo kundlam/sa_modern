@@ -6,6 +6,7 @@ class CPlayerPed;
 // called from WinMain and the game's main thread only.
 void MtaSaModernHostInitialize();
 void MtaSaModernHostOnFrameBegin();
+void MtaSaModernHostOnPadUpdated();
 void MtaSaModernHostOnEngineShutdown();
 void MtaSaModernHostInvalidateLocalPlayer();
 void MtaSaModernHostOnPlayerPedDestroyed(const CPlayerPed *player);
