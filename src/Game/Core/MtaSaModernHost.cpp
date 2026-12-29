@@ -221,6 +221,12 @@ MtaSaModernResult GetEntityState(void *,
   snapshot.struct_size = static_cast<uint32_t>(sizeof(snapshot));
   snapshot.kind = MTA_SAMODERN_ENTITY_PED;
   snapshot.model_id = player->GetModelIndex();
+  if (player->m_nPedFlags.bInVehicle)
+    snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_IN_VEHICLE;
+  if (player->m_nPedFlags.bIsAimingGun)
+    snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_AIMING_GUN;
+  if (player->GetPedState() == PED_DEAD || player->GetHealth() <= 0.0f)
+    snapshot.flags |= MTA_SAMODERN_ENTITY_FLAG_DEAD;
   snapshot.transform.position.x = position.x;
   snapshot.transform.position.y = position.y;
   snapshot.transform.position.z = position.z;
