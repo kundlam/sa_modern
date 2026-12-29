@@ -9,5 +9,4 @@ void MtaSaModernHostOnFrameBegin();
 void MtaSaModernHostOnEngineShutdown();
 void MtaSaModernHostInvalidateLocalPlayer();
 void MtaSaModernHostOnPlayerPedDestroyed(const CPlayerPed *player);
-void MtaSaModernHostInvalidateLocalPlayer();
 void MtaSaModernHostShutdown();
