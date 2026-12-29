@@ -486,14 +486,15 @@ MtaSaModernResult AcquireModelReference(
       return MTA_SAMODERN_UNSUPPORTED;
   }
 
-  if (modelInfo->GetNumRefs() >= std::numeric_limits<int16>::max() ||
-      CTxdStore::GetNumRefs(txdIndex) >=
-          std::numeric_limits<int16>::max() ||
+  const int32 maxReferenceCount =
+      std::numeric_limits<int16>::max();
+  if (modelInfo->GetNumRefs() >= maxReferenceCount ||
+      CTxdStore::GetNumRefs(txdIndex) >= maxReferenceCount ||
       (needsBasePlayerModelReference &&
-       (basePlayerModel->GetNumRefs() >=
-            std::numeric_limits<int16>::max() ||
-        CTxdStore::GetNumRefs(basePlayerTxdIndex) >=
-            std::numeric_limits<int16>::max())))
+       (basePlayerModel->GetNumRefs() >= maxReferenceCount ||
+        CTxdStore::GetNumRefs(basePlayerTxdIndex) >= maxReferenceCount ||
+        (basePlayerTxdIndex == txdIndex &&
+         CTxdStore::GetNumRefs(txdIndex) >= maxReferenceCount - 1))))
     return MTA_SAMODERN_OUT_OF_MEMORY;
 
   const size_t leaseSlot = FindFreeModelReferenceSlot();
