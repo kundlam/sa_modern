@@ -13,7 +13,7 @@ The DLL must be built as x64 and must match the host ABI version. Do not copy th
 Set the environment variable `MTA_SAMODERN_MODULE` to the full path of `game_sa_modern.dll` before starting sa_modern. For example, in a Windows command prompt:
 
 ```bat
-set MTA_SAMODERN_MODULE=C:\\path\\to\\Bin\\mta\\game_sa_modern.dll
+set MTA_SAMODERN_MODULE=C:\path\to\Bin\mta\game_sa_modern.dll
 sa_modern.exe
 ```
 
