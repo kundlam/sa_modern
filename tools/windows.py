@@ -277,6 +277,7 @@ def build(args):
         jobs.append((source, os.path.join(obj, unit.project + "_" + stem(source) + ".obj"), options))
     results = toolchain.compile(jobs, report=True)
     counts = collections.Counter()
+    diagnostics = []
     with open(os.path.join(output, "report.tsv"), "w", newline="") as f:
         f.write("file\tresult\twarnings\terrors\tfirst error\n")
         for source, warnings, errors, text in results:
@@ -285,7 +286,10 @@ def build(args):
             first = errors[0].replace("\t", " ") if errors else ""
             f.write(f"{os.path.relpath(source, ROOT)}\t{status}\t{len(warnings)}\t{len(errors)}\t{first}\n")
             if errors:
+                diagnostics.append(f"===== {os.path.relpath(source, ROOT)} =====\n{text}")
                 print(text[-3000:], end="")
+    with open(os.path.join(output, "compile-errors.log"), "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(diagnostics))
     print(f"{len(results)} files: {counts['compiles']} compile, {counts['warnings']} compile with warnings, "
           f"{counts['errors']} don't compile ({os.path.relpath(os.path.join(output, 'report.tsv'), ROOT)})")
     if counts["errors"]:

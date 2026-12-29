@@ -208,6 +208,13 @@ static CColPoint aTempPedColPts[MAX_COLLISION_POINTS];
 // as good as unlimited. Real name unknown: Android has the literal
 #define ATTACHED_PED_WEAPON_AMMO 30000 // real name unknown
 
+// Keep the public health/armour accessors backed by the layout fields.
+void CPed::SetHealth(const float health) { m_nHealth = health; }
+
+void CPed::SetArmour(const float armour) { m_nArmour = armour; }
+
+float CPed::GetArmour() const { return m_nArmour; }
+
 // PC has no m_pEntMagnetizeTarget, and gives the fist with
 // GenerateOldWeaponPickup set
 CPed::CPed(uint32 pedType)

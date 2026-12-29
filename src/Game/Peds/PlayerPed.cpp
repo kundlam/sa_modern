@@ -16,6 +16,7 @@
 #include "../Core/Camera.h"
 #include "../Core/Fire.h"
 #include "../Core/Game.h"
+#include "../Core/MtaSaModernHost.h"
 #include "../Core/General.h"
 #include "../Core/Pad.h"
 #include "../Core/Pools.h"
@@ -144,6 +145,7 @@ CPlayerPed::CPlayerPed(int32 nPlayerInfoIndex, bool bForReplay)
 }
 
 CPlayerPed::~CPlayerPed() {
+  MtaSaModernHostOnPlayerPedDestroyed(this);
   if (GetPlayerData()->m_MeleeWeaponAnimReferenced) {
     CAnimBlock *pAnimBlock = CAnimManager::GetAnimBlendAssoc(
                                  GetPlayerData()->m_MeleeWeaponAnimReferenced)
