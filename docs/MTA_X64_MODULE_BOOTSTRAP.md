@@ -21,6 +21,10 @@ If the variable is unset, the standalone game starts normally and the optional M
 
 The module is started after the host API is initialized and before the first game frame. It registers lifecycle/frame callbacks. On normal exit and early startup exits, the module is stopped before host shutdown and unloaded only after its callback registration has been detached.
 
+## Automated x64 verification
+
+The `Build sa_modern x64 MTA host bridge` workflow builds and links the Windows x64 host executable, verifies that `MTA_SaModern_GetApi` is present in the linked symbol table, and uploads the executable/PDB/symbol list. It then checks out the matching `kundlam/mtasa-blue:dev/x64-client-port` branch, builds the real `game_sa_modern.dll` target through the ABI CMake project, and runs its C ABI, module export, and module-client tests. This keeps both sides of the bridge under one Windows x64 integration run.
+
 ## What this proves
 
 - The executable can load the x64 MTA game-module DLL in its own process.
