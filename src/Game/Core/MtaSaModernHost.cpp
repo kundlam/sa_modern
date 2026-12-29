@@ -1,6 +1,7 @@
 #define MTA_SAMODERN_HOST_BUILD
 #include "MtaSaModernApi.h"
 #include "MtaSaModernHost.h"
+#include "controllerconfig.h"
 
 #include "Timer.h"
 #include "Pad.h"
@@ -864,6 +865,29 @@ MtaSaModernResult SetLocalPadHornState(void *, int32_t active) {
   return MTA_SAMODERN_OK;
 }
 
+MtaSaModernResult GetControllerKey(
+    void *, uint32_t action, uint32_t controllerType, int32_t *keyOut) {
+  if (!keyOut)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+  *keyOut = 0;
+  if (!IsMainThread())
+    return MTA_SAMODERN_WRONG_THREAD;
+
+  const uint32_t state = g_runtimeState.load(std::memory_order_acquire);
+  if (state != MTA_SAMODERN_STATE_READY &&
+      state != MTA_SAMODERN_STATE_RUNNING)
+    return MTA_SAMODERN_NOT_READY;
+
+  if (action >= NUM_OF_CONTROLLER_ACTIONS ||
+      controllerType >= MAX_WAYS_OF_CONTROL)
+    return MTA_SAMODERN_INVALID_ARGUMENT;
+
+  *keyOut = ControlsManager.GetControllerKeyAssociatedWithAction(
+      static_cast<e_ControllerAction>(action),
+      static_cast<eControllerType>(controllerType));
+  return MTA_SAMODERN_OK;
+}
+
 MtaSaModernResult SetWorldPaused(void *, int32_t paused) {
   if (paused != 0 && paused != 1)
     return MTA_SAMODERN_INVALID_ARGUMENT;
@@ -890,7 +914,8 @@ const MtaSaModernApi g_api = {
         MTA_SAMODERN_CAP_STREAMING | MTA_SAMODERN_CAP_MODEL_REFERENCES |
         MTA_SAMODERN_CAP_LOCAL_PLAYER_MODEL_ASSIGNMENT |
         MTA_SAMODERN_CAP_LOCAL_PAD_INPUT |
-        MTA_SAMODERN_CAP_PAD_UPDATE_CALLBACK,
+        MTA_SAMODERN_CAP_PAD_UPDATE_CALLBACK |
+        MTA_SAMODERN_CAP_CONTROLLER_CONFIG,
     nullptr,
     &GetRuntimeState,
     &SetCallbacks,
@@ -915,6 +940,7 @@ const MtaSaModernApi g_api = {
     &SetLocalPadState,
     &SetLocalPadPreviousState,
     &SetLocalPadHornState,
+    &GetControllerKey,
 };
 
 } // namespace
